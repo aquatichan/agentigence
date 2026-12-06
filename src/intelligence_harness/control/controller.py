@@ -98,6 +98,7 @@ class Controller:
         concurrency: int = DEFAULT_CONCURRENCY,
         gate_evaluator: GateEvaluator | None = None,
         clock: Callable[[], datetime] = _now,
+        grant_templates: Callable[[CompiledNode], list[dict[str, Any]]] | None = None,
     ) -> None:
         if not 1 <= concurrency <= HARD_CONCURRENCY_CAP:
             raise ValueError(f"concurrency must be between 1 and {HARD_CONCURRENCY_CAP}")
@@ -108,6 +109,8 @@ class Controller:
         self.concurrency = concurrency
         self.gate_evaluator = gate_evaluator
         self.clock = clock
+        # Which grants a task of a node gets when leased (docs/12 §3 templates). H08 binds roles to templates.
+        self.grant_templates = grant_templates
         self._graphs: dict[str, CompiledGraph] = {}
 
     # ------------------------------------------------------------------ lifecycle
@@ -298,7 +301,7 @@ class Controller:
                 if t["state"] not in states.TASK_TERMINAL:
                     self._task_transition(t["task_id"], "CANCELLED", f"run failed: {reason}", bump_lease=True)
             current = self.run_state(run_id)
-            if current in {"RUNNING", "PLANNING", "AWAITING_OBLIGATION_APPROVAL", "VERIFYING"}:
+            if current in {"RUNNING", "PLANNING", "AWAITING_OBLIGATION_APPROVAL", "VERIFYING", "NEEDS_APPROVAL"}:
                 self._run_transition(run_id, "FAILED", reason)
 
     # ------------------------------------------------------------------ dependency resolution
@@ -436,7 +439,104 @@ class Controller:
                     tick.changed = True
             if not tick.changed:
                 tick.changed |= self._maybe_finish(run_id, graph)
+            if not tick.changed:
+                tick.changed |= self._maybe_need_human(run_id)
         return tick
+
+    HUMAN_BLOCKED = frozenset({"UNCERTAIN", "REVIEW_REQUIRED"})
+    _MOVING = frozenset({"READY", "LEASED", "RUNNING", "RETRY_WAIT", "WAITING_FOR_APPROVAL"})
+
+    def _maybe_need_human(self, run_id: str) -> bool:
+        """ADR-023 §4: when nothing can move and a task waits on a human decision, ask for it."""
+        state = self.run_state(run_id)
+        if state not in {"RUNNING", "PLANNING"}:
+            return False
+        tasks = self.tasks(run_id)
+        blocked = [t["task_id"] for t in tasks if t["state"] in self.HUMAN_BLOCKED]
+        if not blocked or any(t["state"] in self._MOVING for t in tasks):
+            return False
+        self._run_transition(
+            run_id, "NEEDS_APPROVAL", f"{len(blocked)} task(s) need a human decision", {"tasks": blocked}
+        )
+        return True
+
+    def uncertain_effects(self, run_id: str) -> list[dict[str, Any]]:
+        """What `ih uncertain <run>` shows: every unresolved effect and its charge."""
+        rows = self.conn.execute(
+            "SELECT a.attempt_id, a.effect_id, a.task_id, a.state, a.reservation_usd_micros, a.receiver"
+            " FROM attempts a JOIN tasks t ON t.task_id = a.task_id"
+            " WHERE t.run_id = ? AND a.state IN ('UNCERTAIN','UNRESOLVABLE') AND t.state = 'UNCERTAIN'"
+            " ORDER BY a.rowid",
+            (run_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def decide_uncertain(self, task_id: str, decision: Literal["redispatch", "fail"], approver: str) -> None:
+        """A human resolves an UNCERTAIN task (ADR-023 §4). Re-dispatch advances the epoch of each unresolved
+        effect, so the broker sends it again under a new id; settled calls replay from the ledger."""
+        task = self._task(task_id)
+        run_id = task["run_id"]
+        if task["state"] != "UNCERTAIN":
+            raise ControllerError(f"task is {task['state']}, not UNCERTAIN")
+        if not approver.strip() or approver.startswith(("task:", "controller", "broker")):
+            raise ControllerError(f"approver {approver!r} is not a valid human identity")
+        actor = f"human:{approver}"
+        with self._txn() as conn:
+            if decision == "redispatch":
+                for a in conn.execute(
+                    "SELECT attempt_id, effect_id, reservation_usd_micros FROM attempts WHERE task_id = ?"
+                    " AND state IN ('UNCERTAIN','UNRESOLVABLE') ORDER BY rowid",
+                    (task_id,),
+                ).fetchall():
+                    if (
+                        a["attempt_id"]
+                        and conn.execute(
+                            "SELECT state FROM attempts WHERE attempt_id = ?", (a["attempt_id"],)
+                        ).fetchone()[0]
+                        == "UNCERTAIN"
+                    ):
+                        self.repo.transition(
+                            "attempts",
+                            a["attempt_id"],
+                            from_state="UNCERTAIN",
+                            to_state="ABANDONED",
+                            reason=f"abandoned by {approver}; charge kept",
+                        )
+                    events.append(
+                        conn,
+                        run_id=run_id,
+                        type="effect.redispatch_approved",
+                        actor=actor,
+                        subject_id=a["effect_id"],
+                        reason=f"re-dispatch approved by {approver}",
+                        payload={"attempt_id": a["attempt_id"], "charged_usd_micros": a["reservation_usd_micros"]},
+                    )
+                self._task_transition(
+                    task_id,
+                    "READY",
+                    f"re-dispatch approved by {approver}",
+                    bump_lease=True,
+                    extra={"lease_holder": None},
+                )
+            else:
+                self._task_transition(task_id, "FAILED", f"given up by {approver}")
+                node = self.graph(run_id).nodes[task["node_id"]]
+                if node.on_failure == "fail_run":
+                    self._fail_run(run_id, f"node {node.id} given up by {approver} and is fail_run")
+            self._resume_after_human(run_id)
+        self.tick(run_id)
+
+    def _resume_after_human(self, run_id: str) -> None:
+        if self.run_state(run_id) != "NEEDS_APPROVAL":
+            return
+        if any(t["state"] in self.HUMAN_BLOCKED for t in self.tasks(run_id)):
+            return
+        row = self.conn.execute(
+            "SELECT from_state FROM events WHERE run_id = ? AND subject_id = ? AND to_state = 'NEEDS_APPROVAL'"
+            " ORDER BY seq DESC LIMIT 1",
+            (run_id, run_id),
+        ).fetchone()
+        self._run_transition(run_id, row["from_state"] if row else "RUNNING", "human decisions recorded")
 
     def _maybe_finish(self, run_id: str, graph: CompiledGraph) -> bool:
         if self.run_state(run_id) != "RUNNING":
@@ -510,7 +610,20 @@ class Controller:
                 payload={"holder": holder},
             )
             token = int(self._task(row["task_id"])["lease_token"])
+            self._grant_on_lease(row)
             return Lease(task_id=row["task_id"], lease_token=token, envelope=self.envelope(row["task_id"]))
+
+    def _grant_on_lease(self, task: Any) -> None:
+        if self.grant_templates is None:
+            return
+        node = self.graph(task["run_id"]).nodes[task["node_id"]]
+        for spec in self.grant_templates(node):
+            exists = self.conn.execute(
+                "SELECT 1 FROM grants WHERE principal = ? AND audience = ? AND effect = ? AND revoked_at IS NULL",
+                (task["task_id"], spec["audience"], spec["effect"]),
+            ).fetchone()
+            if exists is None:
+                self.issue_grant(task["task_id"], **spec)
 
     def mark_running(self, task_id: str, lease_token: int) -> None:
         self._task_transition(task_id, "RUNNING", "worker started", expect_token=lease_token)
@@ -546,12 +659,18 @@ class Controller:
 
     def _retry_safe(self, task_id: str) -> bool:
         """ADR-018: a retry is allowed only after a proven non-dispatch. Every attempt must have ended NOT_SENT or
-        REFUSED (both mean the request never left). SETTLED-with-429/529 also qualifies under ADR-018, but nothing
-        records the status yet; until the broker (H05) does, a settled attempt blocks the retry."""
-        row = self.conn.execute(
-            "SELECT COUNT(*) FROM attempts WHERE task_id = ? AND state NOT IN ('NOT_SENT','REFUSED')", (task_id,)
-        ).fetchone()
-        return int(row[0]) == 0
+        REFUSED (both mean the request never left), or SETTLED at 0 with HTTP 429/529 (rate limited; the broker records
+        the status in ``usage_json``)."""
+        for a in self.conn.execute(
+            "SELECT state, usage_json, settled_usd_micros FROM attempts WHERE task_id = ?", (task_id,)
+        ):
+            if a["state"] in ("NOT_SENT", "REFUSED"):
+                continue
+            status = json.loads(a["usage_json"] or "{}").get("http_status")
+            if a["state"] == "SETTLED" and status in (429, 529) and not a["settled_usd_micros"]:
+                continue
+            return False
+        return True
 
     def _void_reservations(self, task_id: str, reason: str) -> list[str]:
         """RESERVED attempts were never dispatched (dispatch is committed before send), so releasing the task
@@ -810,6 +929,55 @@ class Controller:
                 reason="proposed by a worker; queued for human approval",
                 payload={"predicate": p.predicate, "status": status},
             )
+
+    # ------------------------------------------------------------------ grants
+
+    def issue_grant(
+        self,
+        task_id: str,
+        *,
+        audience: str,
+        effect: str,
+        destinations: list[str],
+        cost_cap_usd_micros: int,
+        uses: int,
+        ttl_seconds: int = 3600,
+    ) -> str:
+        """Grants are issued only by the controller, to one task (docs/12 §3). Workers never hold credentials."""
+        if effect in {"approve_gate", "publish"}:
+            raise ControllerError(f"{effect} is never granted to a worker")
+        task = self._task(task_id)
+        run = self.repo.run_row(task["run_id"])
+        gid = new_id("grant")
+        expires = _iso(self.clock() + timedelta(seconds=ttl_seconds))
+        with self._txn() as conn:
+            conn.execute(
+                "INSERT INTO grants (grant_id, principal, audience, effect, input_digest, destinations_json,"
+                " cost_cap_usd_micros, uses_remaining, expires_at, issued_policy_revision)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    gid,
+                    task_id,
+                    audience,
+                    effect,
+                    None,
+                    json.dumps(sorted(destinations)),
+                    cost_cap_usd_micros,
+                    uses,
+                    expires,
+                    int(run["policy_revision"]),
+                ),
+            )
+            events.append(
+                conn,
+                run_id=task["run_id"],
+                type="grant.issued",
+                actor=self.repo.actor,
+                subject_id=gid,
+                reason=f"{effect} on {audience} for {task_id}",
+                payload={"task_id": task_id, "cost_cap_usd_micros": cost_cap_usd_micros, "uses": uses},
+            )
+        return gid
 
     # ------------------------------------------------------------------ approval
 

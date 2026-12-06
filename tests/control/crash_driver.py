@@ -25,7 +25,7 @@ CHAIN = workflow(
 
 
 class SlowWorker(MockWorker):
-    def execute(self, env: TaskEnvelope, artifacts: ArtifactReader) -> dict[str, Any]:
+    def execute(self, env: TaskEnvelope, artifacts: ArtifactReader, effects: Any = None) -> dict[str, Any]:
         out = super().execute(env, artifacts)
         time.sleep(0.15)
         return out

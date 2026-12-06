@@ -95,7 +95,7 @@ class MockWorker:
         self.overrides = overrides or {}
         self.calls: list[str] = []
 
-    def execute(self, env: TaskEnvelope, artifacts: ArtifactReader) -> dict[str, Any]:
+    def execute(self, env: TaskEnvelope, artifacts: ArtifactReader, effects: Any = None) -> dict[str, Any]:
         self.calls.append(env.node_id)
         for ref in env.inputs:  # every input the controller hands out must verify
             artifacts.read(ref.digest)

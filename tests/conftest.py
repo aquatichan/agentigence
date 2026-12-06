@@ -78,3 +78,17 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     for item in items:
         if item.get_closest_marker("live"):
             item.add_marker(skip)
+
+
+@pytest.fixture
+def worker_guard_only() -> Iterator[None]:
+    """Let the product's own worker network guard (broker/netguard.py) be the one that fires.
+
+    The suite-wide hook runs first and would mask it. Tests using this fixture only ever
+    target ``localhost``, so even a failing product guard cannot leave the machine.
+    """
+    _state["allow"] = True
+    try:
+        yield
+    finally:
+        _state["allow"] = False

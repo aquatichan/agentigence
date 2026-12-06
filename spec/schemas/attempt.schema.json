@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agentigence.dev/schemas/v0/attempt.schema.json",
   "title": "Attempt (effect ledger row)",
-  "description": "Docs: 01-master-architecture.md \u00a76. One row per logical effect. Retries reuse effect_id and reservation.",
+  "description": "Docs: 01-master-architecture.md §6. One row per dispatch of a logical effect. A retry after NOT_SENT inserts a new row with the same effect_id and a fresh reservation (implementation ADR-016, ADR-023 in docs/adr).",
   "type": "object",
   "properties": {
     "attempt_id": {
@@ -10,7 +10,7 @@
     },
     "effect_id": {
       "type": "string",
-      "description": "hash(run_id, node_id, occurrence, input_revision) \u2014 stable logical identity"
+      "description": "sha256(canonical_json([run_id, task_id, input_revision, call_seq, epoch])). Stable logical identity (implementation ADR-015, ADR-023)."
     },
     "request_digest": {
       "$ref": "common.schema.json#/$defs/digest"
@@ -62,7 +62,8 @@
         "UNCERTAIN",
         "UNRESOLVABLE",
         "ABANDONED",
-        "REFUSED"
+        "REFUSED",
+        "NOT_SENT"
       ]
     },
     "reservation_usd": {

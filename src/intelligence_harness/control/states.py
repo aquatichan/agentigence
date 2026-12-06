@@ -10,6 +10,9 @@ Amendments (recorded in docs/handoffs/H04-report.md):
   ``AWAITING_OBLIGATION_APPROVAL`` when a human node waits, or to ``RUNNING``
   directly when the workflow has none. ``PLANNING -> FAILED`` and pausing from
   PLANNING are allowed.
+- Run ``NEEDS_APPROVAL`` is entered from RUNNING or PLANNING when the only tasks
+  left are UNCERTAIN or REVIEW_REQUIRED (ADR-023 §4), and returns to the state it
+  came from. ``NEEDS_APPROVAL -> FAILED`` covers a fail_run task the human fails.
 """
 
 from __future__ import annotations
@@ -40,11 +43,11 @@ RUN_ACCEPTS_LEASES = frozenset({"PLANNING", "RUNNING"})
 
 RUN_EDGES: dict[str, frozenset[str]] = {
     "CREATED": frozenset({"PLANNING"}),
-    "PLANNING": frozenset({"AWAITING_OBLIGATION_APPROVAL", "RUNNING", "PAUSED", "FAILED"}),
+    "PLANNING": frozenset({"AWAITING_OBLIGATION_APPROVAL", "RUNNING", "PAUSED", "FAILED", "NEEDS_APPROVAL"}),
     "AWAITING_OBLIGATION_APPROVAL": frozenset({"RUNNING", "FAILED"}),
     "RUNNING": frozenset({"VERIFYING", "PAUSED", "NEEDS_APPROVAL", "FAILED", "AWAITING_OBLIGATION_APPROVAL"}),
     "PAUSED": frozenset({"RUNNING", "PLANNING"}),
-    "NEEDS_APPROVAL": frozenset({"RUNNING"}),
+    "NEEDS_APPROVAL": frozenset({"RUNNING", "PLANNING", "FAILED"}),
     "VERIFYING": frozenset({"COMPLETED", "PARTIAL", "FAILED"}),
     "COMPLETED": frozenset(),
     "PARTIAL": frozenset(),

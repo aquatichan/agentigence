@@ -18,7 +18,7 @@ class ReceiverDedup(BaseModel):
 
 class AttemptEffectLedgerRow(BaseModel):
     """
-    Docs: 01-master-architecture.md §6. One row per logical effect. Retries reuse effect_id and reservation.
+    Docs: 01-master-architecture.md §6. One row per dispatch of a logical effect. A retry after NOT_SENT inserts a new row with the same effect_id and a fresh reservation (implementation ADR-016, ADR-023 in docs/adr).
     """
 
     model_config = ConfigDict(
@@ -28,7 +28,7 @@ class AttemptEffectLedgerRow(BaseModel):
     effect_id: Annotated[
         str,
         Field(
-            description="hash(run_id, node_id, occurrence, input_revision) — stable logical identity"
+            description="sha256(canonical_json([run_id, task_id, input_revision, call_seq, epoch])). Stable logical identity (implementation ADR-015, ADR-023)."
         ),
     ]
     request_digest: common_schema.Digest
@@ -51,6 +51,7 @@ class AttemptEffectLedgerRow(BaseModel):
         "UNRESOLVABLE",
         "ABANDONED",
         "REFUSED",
+        "NOT_SENT",
     ]
     reservation_usd: common_schema.MoneyUsd
     settled_usd: common_schema.MoneyUsd | None = None
