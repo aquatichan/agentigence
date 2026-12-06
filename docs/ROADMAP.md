@@ -1,6 +1,6 @@
 # Engineering roadmap
 
-Status of the order below: **proposed** (ADR-019). Until the owner approves it, the spec's order in `spec/docs/14-implementation-plan.md` stands. The two orders share H01–H08, so no work is wasted while the decision is pending.
+Status of the order below: **accepted** by the owner on 2026-12-06 (ADR-019). It replaces the order in `spec/docs/14-implementation-plan.md`.
 
 ## Principles
 

@@ -393,3 +393,32 @@ def test_controller_reopens_and_recompiles_from_stored_artifacts(tmp_path: Path)
     with new_controller(tmp_path) as ctrl:
         assert ctrl.graph(run).workflow_id == "test/linear"
         assert run_local(ctrl, run, MockWorker()) == "COMPLETED"
+
+
+def test_sealed_lane_variant_runs_both_lanes_per_claim(tmp_path: Path) -> None:
+    from tests.control.support import ROOT
+
+    wf = (ROOT / "spec" / "workflows" / "sealed-lane-variant.workflow.json").read_bytes()
+    with new_controller(tmp_path, gate_evaluator=lambda run, g: "pass") as ctrl:
+        run = ctrl.create_run(wf, lock_for(wf), {"draft": b"d", "sources": b"[]"})
+        ctrl.start(run)
+        run_local(ctrl, run, MockWorker(claims=2))
+        ctrl.approve_obligations(run, [p["obligation_id"] for p in ctrl.pending_obligations(run)], "luck")
+        assert run_local(ctrl, run, MockWorker()) == "COMPLETED"
+        by = states_by_node(ctrl, run)
+        assert len(by["locate_passages"]) == 2 and len(by["locate_passages_blind"]) == 2
+        assert len(by["deterministic_checks"]) == 2
+
+
+def test_recover_twice_is_idempotent(tmp_path: Path) -> None:
+    from intelligence_harness.control.recovery import recover
+
+    with new_controller(tmp_path) as ctrl:
+        run = make_run(ctrl)
+        ctrl.start(run)
+        lease = ctrl.lease_next(run, "w")
+        assert lease is not None
+        first = recover(ctrl, run)
+        second = recover(ctrl, run)
+        assert first.reset_to_ready == [lease.task_id] and second.reset_to_ready == []
+        assert run_local(ctrl, run, MockWorker()) == "COMPLETED"

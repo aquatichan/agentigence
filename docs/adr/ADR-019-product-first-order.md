@@ -12,5 +12,5 @@
 - Alternatives: (a) The spec's order. Its risk: months of infrastructure before anything a researcher would use, and an E1 gate the power table says cannot be passed. (b) Dossier first on a thinner runtime, with no claim-support-brief. Rejected: seeded claims are still the cheapest way to debug the shared back half.
 - Consequences: The first research product moves from about week 20+ (realistic reading of the spec's plan) to about week 10–12 (estimate, not data). Evaluation evidence for the checker arrives later. Public claims about the checker wait for M4.
 - Evidence: ASSESSMENT.md D8 and D9; independent review §A and §E; ADR-013's cut order.
-- Status: **Awaiting owner approval.**
+- Status: **Accepted by the owner on 2026-12-06** (decision card: "Reorder + start H04 now"; the cross-family review runs in parallel, and a FATAL finding pauses work).
 - Review trigger: if M2 slips past week 8, cut H10-slim to a plain markdown brief before touching H07b.
