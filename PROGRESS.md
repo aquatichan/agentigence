@@ -13,8 +13,8 @@ Last updated: 2026-12-06.
 | Review gate before H04 | Met | [same-family](docs/reviews/2026-12-06-architecture-same-family.md), [external triage](docs/reviews/2026-12-06-cross-family-triage.md) | External cross-family review 2026-12-06: no FATAL. D kept, gates G1–G5 added (ADR-021); spec contradictions fixed (ADR-022) |
 | Spec patch ADR-015..018 | 017 and 018 applied in H04 | [ADRs](docs/adr/README.md) | 015 and 016 apply in H05 |
 | H04 Controller | Done, reviewed | [report](docs/handoffs/H04-report.md), [review](docs/reviews/2026-12-06-H04-review.md) | 11 findings fixed with regression tests; review was same-family |
-| G1 effect-recovery spec | Next | | Must be written before H05 code (ADR-021) |
-| H05-slim Broker | After G1 | | |
+| G1 effect-recovery spec | Done | [ADR-023](docs/adr/ADR-023-effect-recovery-table.md) | Crash table K1–K8, identity epochs, UNRESOLVABLE → NEEDS_APPROVAL |
+| H05-slim Broker | Next | | Implements ADR-015/016/023 |
 | H06 Ledger, checks, gates (R0–R2) | Not started | | Gated by G2 (export, scope) and G3 (R0–R2 predicates) |
 | H07, H07b, H08, H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
 | H03 Task pack | Not started | | Needs a second human labeller |
@@ -41,6 +41,5 @@ Run 2026-12-06 after the H04 review fixes, Python 3.13, inside `unshare -rn` (no
 
 ## Next steps
 
-1. G1: write the effect-recovery ADR (every crash state, reservation reuse, UNRESOLVABLE → task/run, revision fencing), with each row mapped to an E2 case.
-2. H05-slim: effect ledger with ADR-015/016, grants, mock receivers, and the fault subset K1–K6 × R-b/R-d.
-3. H06: claim ledger, deterministic checks, R0–R2, gate engine (replaces the "gates not evaluated → PARTIAL" placeholder).
+1. H05-slim: effect ledger with ADR-015/016, grants, mock receivers, and the fault subset K1–K6 × R-b/R-d.
+2. H06: claim ledger, deterministic checks, R0–R2, gate engine (replaces the "gates not evaluated → PARTIAL" placeholder).
