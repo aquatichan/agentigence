@@ -78,4 +78,4 @@
   - The H03 task-pack size depends on the Δ decision.
   - The rest of G4 stays open: E3's denominator, E5's comparison, E8's sizing and the full pre-registration text. Those are needed before H11, not before H07.
 
-- **Status:** Accepted 2026-12-06 for the two-tier structure and the portability rule, both by owner decision. Δ and the holdout size are Proposed until the owner approves.
+- **Status:** Accepted 2026-12-06 by owner decision. Covers the two-tier structure, the portability rule, and Δ = 20 points with a task pack of about 210 claims over 12 or more families (chosen 23:02 UTC). The holdout size is recomputed from the discordance measured on the development split, at Δ = 20, before freezing.

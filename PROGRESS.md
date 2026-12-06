@@ -37,7 +37,7 @@ Run 2026-12-06 after the H06 review fixes, Python 3.13, inside `unshare -rn` (no
 
 1. ~~Cross-family review~~: done 2026-12-06. The exact model name was not recorded; add it to `spec/docs/00-decision/record/external-review/README.md` if known.
 2. Licence: Apache-2.0, confirmed by the owner 2026-12-06.
-3. E1 rule: two tiers, decided 2026-12-06 (ADR-026). Still open: the Tier 2 margin Δ and the pack size (proposed Δ = 20 points, about 210 claims), and the rest of G4 (E3, E5, E8) before H11.
+3. E1 rule: two tiers, decided 2026-12-06 (ADR-026). Δ = 20 points with a pack of about 210 claims, chosen by the owner. Still open: the rest of G4 (E3, E5, E8) before H11.
 4. ~~Does M6 gate the first release?~~ Decided 2026-12-06: claim gate only (ADR-026).
 
 ## Next steps
