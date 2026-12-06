@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/common.schema.json",
+  "title": "Common definitions",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*_[0-9A-HJKMNP-TV-Z]{26}$",
+      "description": "Typed ULID: <kind>_<26-char Crockford ULID>, e.g. claim_01J..."
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "package_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$"
+    },
+    "package_ref": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/package_id"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/semver"
+        },
+        "digest": {
+          "$ref": "common.schema.json#/$defs/digest"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "digest"
+      ],
+      "additionalProperties": false
+    },
+    "money_usd": {
+      "type": "number",
+      "minimum": 0,
+      "description": "USD; store as integer micro-dollars in SQLite (REAL here only for JSON). JSON Schema multipleOf is not used because binary floats fail it."
+    },
+    "verdict": {
+      "enum": [
+        "PASS",
+        "WARN",
+        "FAIL",
+        "BLOCKED",
+        "ERROR",
+        "STALE",
+        "NOT_APPLICABLE",
+        "REVIEW_UNAVAILABLE",
+        "PROVISIONAL"
+      ]
+    },
+    "support_status": {
+      "enum": [
+        "supported",
+        "partially_supported",
+        "contradicted",
+        "unsupported",
+        "not_checked",
+        "not_applicable"
+      ]
+    },
+    "reproduction_level": {
+      "enum": [
+        "R0",
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "R5"
+      ],
+      "description": "R0 asserted; R1 execution receipt; R2 deterministic replay of recorded outputs; R3 same-party re-execution within declared tolerance; R4 other party reproduces with author artifacts; R5 replicated with independent artifacts or externally validated. Assigned only by the controller."
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "enum": [
+            "global",
+            "domain",
+            "local",
+            "hyperlocal"
+          ]
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1
+        },
+        "time_window": {
+          "type": "string"
+        },
+        "population": {
+          "type": "string"
+        },
+        "parent_scope_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "level",
+        "subject"
+      ],
+      "additionalProperties": false
+    },
+    "visibility": {
+      "enum": [
+        "private",
+        "project",
+        "public"
+      ]
+    },
+    "flow_label": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string"
+        },
+        "visibility": {
+          "$ref": "common.schema.json#/$defs/visibility"
+        },
+        "permitted_destinations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Destination classes data with this label may reach, e.g. 'local', 'provider:anthropic', 'public_export'."
+        },
+        "tainted_by_untrusted": {
+          "type": "boolean",
+          "description": "True when any byte was derived from retrieved or third-party content."
+        }
+      },
+      "required": [
+        "project_id",
+        "visibility",
+        "permitted_destinations",
+        "tainted_by_untrusted"
+      ],
+      "additionalProperties": false
+    },
+    "model_identity": {
+      "type": "object",
+      "properties": {
+        "requested": {
+          "type": "string"
+        },
+        "returned": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider_family": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "identity_source": {
+          "enum": [
+            "provider-reported",
+            "host-attested",
+            "requested",
+            "caller-declared",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "requested",
+        "returned",
+        "provider_family",
+        "identity_source"
+      ],
+      "additionalProperties": false
+    },
+    "locator": {
+      "type": "object",
+      "properties": {
+        "source_id": {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "content_digest": {
+          "$ref": "common.schema.json#/$defs/digest"
+        },
+        "kind": {
+          "enum": [
+            "byte_range",
+            "page_span",
+            "table_cell",
+            "line_range",
+            "xpath"
+          ]
+        },
+        "start": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "end": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "quote_digest": {
+          "$ref": "common.schema.json#/$defs/digest"
+        }
+      },
+      "required": [
+        "source_id",
+        "content_digest",
+        "kind",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

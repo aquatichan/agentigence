@@ -1,0 +1,57 @@
+{
+ "schema_version": "0.1",
+ "package": {
+  "id": "outside-author/passage-locator-bm25",
+  "type": "checker",
+  "version": "0.1.0",
+  "display_name": "Passage locator",
+  "description": "Finds the decisive passage in a pinned source version for one claim.",
+  "license": "Apache-2.0",
+  "maintainers": [
+   "outside@example.org"
+  ]
+ },
+ "lineage": {
+  "parent": {
+   "id": "agentigence/passage-locator",
+   "version": "0.1.0",
+   "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "change_summary": "BM25 span ranking, no model call",
+  "changed_paths": [
+   "locate.py"
+  ],
+  "inherits_results": false
+ },
+ "provides": [
+  "contract.passage_supports_claim.json"
+ ],
+ "execution": {
+  "kind": "deterministic_python",
+  "entry": "locate.py",
+  "trusted_first_party": false
+ },
+ "model_requirements": {
+  "required_features": [
+   "structured_output"
+  ],
+  "tested_models": []
+ },
+ "requested_grants": [
+  {
+   "effect": "read_source",
+   "audience": "source_store"
+  }
+ ],
+ "resources": {
+  "timeout_seconds": 120,
+  "max_turns": 1,
+  "max_output_bytes": 20000
+ },
+ "dependencies": [],
+ "evaluation": {
+  "conformance_fixtures": "fixtures/",
+  "known_failures": "KNOWN_FAILURES.md",
+  "results": []
+ }
+}

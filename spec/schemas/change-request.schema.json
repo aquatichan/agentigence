@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/change-request.schema.json",
+  "title": "Change request (human or source change)",
+  "type": "object",
+  "properties": {
+    "change_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "origin": {
+      "enum": [
+        "human",
+        "source_revision",
+        "package_revision",
+        "policy_revision",
+        "grant_revocation",
+        "scorer_revision"
+      ]
+    },
+    "severity": {
+      "enum": [
+        "S0",
+        "S1",
+        "S2",
+        "S3",
+        "S4"
+      ]
+    },
+    "severity_basis": {
+      "enum": [
+        "structural_diff",
+        "human_declared"
+      ]
+    },
+    "description": {
+      "type": "string"
+    },
+    "changed_refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "old_digest": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "new_digest": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "old_digest",
+          "new_digest"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "impact": {
+      "type": "object",
+      "properties": {
+        "stale_claim_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reopened_task_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "estimated_rework_usd": {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        }
+      },
+      "required": [
+        "stale_claim_ids",
+        "reopened_task_ids",
+        "estimated_rework_usd"
+      ],
+      "additionalProperties": false
+    },
+    "approval_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "received",
+        "impact_computed",
+        "awaiting_approval",
+        "applied",
+        "rejected"
+      ]
+    }
+  },
+  "required": [
+    "change_id",
+    "run_id",
+    "origin",
+    "severity",
+    "severity_basis",
+    "description",
+    "changed_refs",
+    "status"
+  ],
+  "additionalProperties": false
+}

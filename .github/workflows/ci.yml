@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (py${{ matrix.python }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        python: ["3.12", "3.13"]
+        include:
+          - os: macos-14
+            python: "3.13"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install from lock
+        run: uv sync --locked
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Type check
+        run: uv run mypy
+      - name: Generated models match schemas
+        run: uv run python tools/gen_models.py --check
+      - name: Spec self-check
+        run: uv run python -I spec/tools/validate_repo.py
+      # Network is cut at the OS level on Linux: the test process runs in a fresh
+      # network namespace with no interfaces. The pytest guard in tests/conftest.py
+      # is a second line and the only one on macOS.
+      - name: Tests (network namespace, no network)
+        if: runner.os == 'Linux'
+        run: sudo unshare --net -- env "PATH=$PATH" .venv/bin/pytest -q
+      - name: Tests (socket guard only)
+        if: runner.os != 'Linux'
+        run: uv run pytest -q

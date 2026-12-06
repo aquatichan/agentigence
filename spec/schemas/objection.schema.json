@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/objection.schema.json",
+  "title": "Objection",
+  "type": "object",
+  "properties": {
+    "objection_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "claim_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "raised_by": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "counterexample",
+        "missing_evidence",
+        "scope_inflation",
+        "method",
+        "citation",
+        "arithmetic",
+        "omission",
+        "other"
+      ]
+    },
+    "statement": {
+      "type": "string"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/locator"
+      }
+    },
+    "status": {
+      "enum": [
+        "open",
+        "resolved_narrowed",
+        "resolved_rejected_with_evidence",
+        "accepted_withdrawn",
+        "unresolved_disclosed"
+      ]
+    },
+    "resolution_note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "objection_id",
+    "claim_ids",
+    "raised_by",
+    "kind",
+    "statement",
+    "status"
+  ],
+  "additionalProperties": false
+}

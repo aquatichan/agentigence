@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/lockfile.schema.json",
+  "title": "Catalogue lock (frozen per run)",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "generated_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "packages": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/package_ref"
+      },
+      "minItems": 1
+    },
+    "python_lock_digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "policy_digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    }
+  },
+  "required": [
+    "schema_version",
+    "generated_at",
+    "packages",
+    "python_lock_digest",
+    "policy_digest"
+  ],
+  "additionalProperties": false
+}

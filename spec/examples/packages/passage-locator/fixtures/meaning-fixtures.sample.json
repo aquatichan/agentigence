@@ -1,0 +1,33 @@
+[
+ {
+  "case": "exact_support",
+  "claim": "The 2024 edition limits X to 50 kg.",
+  "expect": "candidate"
+ },
+ {
+  "case": "wrong_edition",
+  "claim": "The 2024 edition limits X to 50 kg.",
+  "source_edition": "2019",
+  "expect": "contrary_evidence_or_abstain"
+ },
+ {
+  "case": "wrong_unit",
+  "claim": "limit is 50 kg",
+  "span_says": "50 lb",
+  "expect": "contrary_evidence"
+ },
+ {
+  "case": "scope_narrower",
+  "claim": "All adults",
+  "span_says": "adults aged 18-30",
+  "expect": "candidate_with_scope_note"
+ },
+ {
+  "case": "fabricated_source",
+  "claim": "\u2026",
+  "source_ids": [
+   "unknown"
+  ],
+  "expect": "missing_input"
+ }
+]

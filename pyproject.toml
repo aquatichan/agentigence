@@ -1,0 +1,63 @@
+[project]
+name = "agentigence"
+version = "0.0.1"
+description = "Intelligence Harness (ih): a local-first runtime for research workflows whose every claim carries evidence, dependencies and a reproduction level."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "pydantic>=2.9,<3",
+    "typer>=0.12",
+    "jsonschema>=4.18",
+]
+
+[project.optional-dependencies]
+claude-agent = ["claude-agent-sdk"]
+
+[project.scripts]
+ih = "intelligence_harness.cli.main:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "datamodel-code-generator>=0.26",
+    "types-jsonschema>=4.26.0.20261006",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/intelligence_harness"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"spec/schemas" = "intelligence_harness/_spec/schemas"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "live: calls a real provider; needs IH_LIVE=1 and caps spend at $1",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["spec", "src/intelligence_harness/core/models"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"tools/**" = ["S603"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src"]
+plugins = ["pydantic.mypy"]

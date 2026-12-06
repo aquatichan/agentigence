@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/experiment.schema.json",
+  "title": "Experiment contract (sealed before execution)",
+  "type": "object",
+  "properties": {
+    "experiment_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "hypothesis": {
+      "type": "string"
+    },
+    "independent_variable": {
+      "type": "string"
+    },
+    "dependent_variable": {
+      "type": "string"
+    },
+    "baseline": {
+      "type": "string"
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "digest": {
+            "$ref": "common.schema.json#/$defs/digest"
+          }
+        },
+        "required": [
+          "ref",
+          "digest"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "metric_definitions": {
+      "type": "string"
+    },
+    "tolerance": {
+      "type": "object",
+      "properties": {
+        "absolute": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "relative": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "absolute",
+        "relative"
+      ],
+      "additionalProperties": false
+    },
+    "repeats": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "seeds": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "stopping_rule": {
+      "type": "string"
+    },
+    "exclusion_rule": {
+      "type": "string"
+    },
+    "success_criterion": {
+      "type": "string"
+    },
+    "failure_criterion": {
+      "type": "string"
+    },
+    "environment": {
+      "type": "string",
+      "description": "lockfile digest + container/image digest"
+    },
+    "budget": {
+      "type": "object",
+      "properties": {
+        "max_cost_usd": {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        },
+        "max_cpu_seconds": {
+          "type": "integer"
+        },
+        "max_memory_mb": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_cost_usd",
+        "max_cpu_seconds",
+        "max_memory_mb"
+      ],
+      "additionalProperties": false
+    },
+    "sealed_digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "approval_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "experiment_id",
+    "hypothesis",
+    "independent_variable",
+    "dependent_variable",
+    "baseline",
+    "inputs",
+    "metric_definitions",
+    "tolerance",
+    "repeats",
+    "stopping_rule",
+    "exclusion_rule",
+    "success_criterion",
+    "failure_criterion",
+    "environment",
+    "budget",
+    "sealed_digest"
+  ],
+  "additionalProperties": false
+}

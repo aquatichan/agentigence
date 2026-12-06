@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/eval-result.schema.json",
+  "title": "Evaluation result (per arm, per task, per repeat; never aggregated-only)",
+  "type": "object",
+  "properties": {
+    "suite": {
+      "type": "object",
+      "properties": {
+        "suite_id": {
+          "type": "string"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/semver"
+        },
+        "frozen_digest": {
+          "$ref": "common.schema.json#/$defs/digest"
+        }
+      },
+      "required": [
+        "suite_id",
+        "version",
+        "frozen_digest"
+      ],
+      "additionalProperties": false
+    },
+    "assurance": {
+      "enum": [
+        "contributor_reported",
+        "locally_reproduced",
+        "independently_reproduced"
+      ]
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "arm_id": {
+            "type": "string"
+          },
+          "repeat": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "outcome": {
+            "enum": [
+              "success",
+              "failure",
+              "abstain_justified",
+              "abstain_unjustified",
+              "over_budget",
+              "aborted",
+              "infra_outage"
+            ]
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cost_usd": {
+            "$ref": "common.schema.json#/$defs/money_usd"
+          },
+          "wall_seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "human_minutes": {
+            "type": "number",
+            "minimum": 0
+          },
+          "bundle_digest": {
+            "$ref": "common.schema.json#/$defs/digest"
+          }
+        },
+        "required": [
+          "task_id",
+          "group",
+          "arm_id",
+          "repeat",
+          "outcome",
+          "cost_usd",
+          "wall_seconds",
+          "bundle_digest"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "analysis": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "estimate": {
+          "type": "number"
+        },
+        "ci95": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "decision": {
+          "enum": [
+            "advance",
+            "inconclusive_keep_simpler",
+            "reject"
+          ]
+        }
+      },
+      "required": [
+        "method",
+        "estimate",
+        "ci95",
+        "decision"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "suite",
+    "assurance",
+    "rows"
+  ],
+  "additionalProperties": false
+}

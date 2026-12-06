@@ -1,0 +1,34 @@
+{
+ "obligation_id": "obl_01JF0000000000000000000000",
+ "run_id": "run_01JF0000000000000000000000",
+ "predicate": "passage_supports_claim",
+ "parameters": {
+  "claim_text": "Route 12 lost Sunday service in the 2026 timetable.",
+  "source_ids": [
+   "src_01JF0000000000000000000000"
+  ]
+ },
+ "scope": {
+  "level": "domain",
+  "subject": "transit timetables, weekend service",
+  "time_window": "2026",
+  "parent_scope_id": null
+ },
+ "acceptance_policy": "brief.v1",
+ "freshness": {
+  "max_age_days": 30,
+  "requires_live_check": false
+ },
+ "origin": "workflow_root",
+ "status": "discharged",
+ "proposed_by_attempt": null,
+ "flow_label": {
+  "project_id": "proj_demo",
+  "visibility": "project",
+  "permitted_destinations": [
+   "local",
+   "provider:anthropic"
+  ],
+  "tainted_by_untrusted": true
+ }
+}

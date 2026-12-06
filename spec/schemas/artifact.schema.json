@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/artifact.schema.json",
+  "title": "Artifact (content-addressed, immutable)",
+  "type": "object",
+  "properties": {
+    "artifact_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "media_type": {
+      "type": "string"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "produced_by_task": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "produced_by_attempt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parents": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/digest"
+      }
+    },
+    "flow_label": {
+      "$ref": "common.schema.json#/$defs/flow_label"
+    },
+    "retention": {
+      "enum": [
+        "keep",
+        "redact_on_export",
+        "delete_after_run",
+        "never_export"
+      ]
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "digest",
+    "media_type",
+    "bytes",
+    "parents",
+    "flow_label",
+    "retention",
+    "created_at"
+  ],
+  "additionalProperties": false
+}

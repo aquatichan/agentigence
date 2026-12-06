@@ -1,0 +1,25 @@
+{
+ "attempt_id": "attempt_01JF0000000000000000000000",
+ "effect_id": "eff:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+ "request_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+ "task_id": "task_01JF0000000000000000000000",
+ "effect_class": "billable_read",
+ "receiver": "anthropic.messages",
+ "receiver_dedup": {
+  "supports_idempotency_key": false,
+  "window_seconds": null,
+  "supports_lookup": false
+ },
+ "state": "UNRESOLVABLE",
+ "reservation_usd": 0.084,
+ "settled_usd": null,
+ "grant_id": "grant_01JF0000000000000000000000",
+ "policy_revision": 0,
+ "provider_request_id": null,
+ "model": null,
+ "usage": null,
+ "response_artifact_id": null,
+ "lease_token": 2,
+ "created_at": "2026-12-05T12:00:00Z",
+ "updated_at": "2026-12-05T12:00:00Z"
+}

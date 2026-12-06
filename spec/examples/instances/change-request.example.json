@@ -1,0 +1,27 @@
+{
+ "change_id": "chg_01JF0000000000000000000000",
+ "run_id": "run_01JF0000000000000000000000",
+ "origin": "source_revision",
+ "severity": "S2",
+ "severity_basis": "structural_diff",
+ "description": "Corrected 2026 timetable PDF published",
+ "changed_refs": [
+  {
+   "kind": "source",
+   "ref": "src_01JF0000000000000000000000",
+   "old_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "new_digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+  }
+ ],
+ "impact": {
+  "stale_claim_ids": [
+   "claim_01JF0000000000000000000000"
+  ],
+  "reopened_task_ids": [
+   "task_01JF0000000000000000000000"
+  ],
+  "estimated_rework_usd": 0.3
+ },
+ "approval_id": null,
+ "status": "impact_computed"
+}

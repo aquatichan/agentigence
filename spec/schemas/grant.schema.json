@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/grant.schema.json",
+  "title": "Capability grant (issued only by the controller)",
+  "type": "object",
+  "properties": {
+    "grant_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "principal": {
+      "type": "string",
+      "description": "task_id or human principal"
+    },
+    "audience": {
+      "type": "string",
+      "description": "receiver this grant is valid for"
+    },
+    "effect": {
+      "enum": [
+        "model_call",
+        "read_source",
+        "public_search",
+        "write_artifact",
+        "execute_sandboxed",
+        "network_egress",
+        "publish",
+        "approve_gate"
+      ]
+    },
+    "input_digest": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "allowed_flow_destinations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "cost_cap_usd": {
+      "$ref": "common.schema.json#/$defs/money_usd"
+    },
+    "uses_remaining": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "expires_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "issued_policy_revision": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "grant_id",
+    "principal",
+    "audience",
+    "effect",
+    "allowed_flow_destinations",
+    "cost_cap_usd",
+    "uses_remaining",
+    "expires_at",
+    "issued_policy_revision"
+  ],
+  "additionalProperties": false
+}

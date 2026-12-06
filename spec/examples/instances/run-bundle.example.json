@@ -1,0 +1,45 @@
+{
+ "schema_version": "0.1",
+ "run_id": "run_01JF0000000000000000000000",
+ "mode": "fresh_live",
+ "workflow": {
+  "id": "agentigence/claim-support-brief",
+  "version": "0.1.0",
+  "digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+ },
+ "lock_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+ "started_at": "2026-12-05T12:00:00Z",
+ "ended_at": "2026-12-05T12:11:00Z",
+ "final_state": "PARTIAL",
+ "files": [
+  {
+   "path": "bundle.json",
+   "digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+   "export": "included"
+  },
+  {
+   "path": "sources/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "export": "private_reference"
+  }
+ ],
+ "event_log_head": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+ "checkpoint_signature": null,
+ "spend": {
+  "settled_usd": 1.12,
+  "held_usd": 0.0,
+  "unresolvable_charged_usd": 0.084
+ },
+ "claims_by_level": {
+  "R0": 2,
+  "R1": 5,
+  "R2": 11
+ },
+ "open_objections": 1,
+ "not_checked": [
+  "obl_X: source not found"
+ ],
+ "incomplete_tasks": [
+  "task_Y: UNRESOLVABLE attempt"
+ ]
+}

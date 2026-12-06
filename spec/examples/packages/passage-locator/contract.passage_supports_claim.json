@@ -1,0 +1,63 @@
+{
+ "predicate": "passage_supports_claim",
+ "predicate_version": "0.1.0",
+ "meaning": "True result: the returned span, read in its stated source version and surrounding context, states the claim's proposition for the claim's scope (same population, time window, edition, units). A span that supports a narrower scope must be returned with scope_note; a span that supports a different quantity, edition or unit is not support.",
+ "parameters_schema": {
+  "type": "object",
+  "required": [
+   "claim_text",
+   "claimed_scope",
+   "source_ids"
+  ],
+  "properties": {
+   "claim_text": {
+    "type": "string"
+   },
+   "claimed_scope": {
+    "type": "object"
+   },
+   "source_ids": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "result_schema": {
+  "type": "object",
+  "required": [
+   "kind"
+  ],
+  "properties": {
+   "kind": {
+    "enum": [
+     "candidate",
+     "contrary_evidence",
+     "missing_input",
+     "failure",
+     "abstain"
+    ]
+   },
+   "locator": {
+    "type": "object"
+   },
+   "scope_note": {
+    "type": "string"
+   }
+  }
+ },
+ "result_kinds": [
+  "candidate",
+  "contrary_evidence",
+  "missing_input",
+  "failure",
+  "abstain"
+ ],
+ "determinism": "stochastic",
+ "fixtures": {
+  "meaning": "fixtures/",
+  "min_cases": 12
+ },
+ "child_predicates": []
+}

@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/task.schema.json",
+  "title": "Task (compiled node instance)",
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "node_id": {
+      "type": "string"
+    },
+    "obligation_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "state": {
+      "enum": [
+        "BLOCKED",
+        "READY",
+        "LEASED",
+        "RUNNING",
+        "WAITING_FOR_APPROVAL",
+        "REVIEW_REQUIRED",
+        "RETRY_WAIT",
+        "UNCERTAIN",
+        "COMPLETED",
+        "FAILED",
+        "SKIPPED",
+        "CANCELLED",
+        "STALE"
+      ]
+    },
+    "lease": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "token": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "holder": {
+              "type": "string"
+            },
+            "expires_at": {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            "target_revision": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "token",
+            "holder",
+            "expires_at",
+            "target_revision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "input_digests": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/digest"
+      }
+    },
+    "package": {
+      "$ref": "common.schema.json#/$defs/package_ref"
+    },
+    "context_policy": {
+      "enum": [
+        "not_applicable",
+        "fresh",
+        "sealed_blind",
+        "continuing",
+        "zero_context"
+      ]
+    },
+    "budget": {
+      "type": "object",
+      "properties": {
+        "max_cost_usd": {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        },
+        "max_wall_seconds": {
+          "type": "integer"
+        },
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      },
+      "required": [
+        "max_cost_usd",
+        "max_wall_seconds",
+        "max_attempts"
+      ],
+      "additionalProperties": false
+    },
+    "grant_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/id"
+      }
+    },
+    "skip_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "task_id",
+    "run_id",
+    "node_id",
+    "state",
+    "input_digests",
+    "package",
+    "context_policy",
+    "budget",
+    "grant_ids"
+  ],
+  "additionalProperties": false
+}

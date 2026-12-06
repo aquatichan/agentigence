@@ -1,0 +1,45 @@
+{
+ "review_id": "review_01JF0000000000000000000000",
+ "subject_ids": [
+  "claim_01JF0000000000000000000000"
+ ],
+ "subject_digests": [
+  "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+ ],
+ "audit_kind": "entailment",
+ "verdict": "PROVISIONAL",
+ "per_claim": [
+  {
+   "claim_id": "claim_01JF0000000000000000000000",
+   "support_status": "supported",
+   "reason": "Passage lists Route 12 Sunday trips as discontinued from 2026-03-01."
+  }
+ ],
+ "deterministic": false,
+ "independence": {
+  "executor": {
+   "requested": "strong",
+   "returned": "claude-model-2026-xx-xx",
+   "provider_family": "anthropic",
+   "identity_source": "provider-reported"
+  },
+  "reviewer": {
+   "requested": "strong",
+   "returned": "claude-model-2026-xx-xx",
+   "provider_family": "anthropic",
+   "identity_source": "provider-reported"
+  },
+  "fresh_context": true,
+  "saw_executor_conclusions": false,
+  "independent_retrieval": false,
+  "read_primary_artifacts": true,
+  "recomputed": false,
+  "shared_source_families": [
+   "cited"
+  ],
+  "shared_prompt_template_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+  "measured_catch_rate": null
+ },
+ "attempt_id": "attempt_01JF0000000000000000000000",
+ "created_at": "2026-12-05T12:00:00Z"
+}

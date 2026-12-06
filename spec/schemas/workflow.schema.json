@@ -1,0 +1,301 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/workflow.schema.json",
+  "title": "Workflow package graph",
+  "description": "Docs: 07-workflows.md. Graphs are fixed at compile time in v0.x; models cannot add nodes or edges.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "workflow_id": {
+      "type": "string"
+    },
+    "version": {
+      "$ref": "common.schema.json#/$defs/semver"
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "false = the run may start without it"
+          },
+          "required_by_nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Nodes that cannot run without this input even when it is optional for the run"
+          },
+          "on_missing": {
+            "enum": [
+              "refuse_run",
+              "refuse_plan_approval_if_dependent_enabled",
+              "skip_dependent_nodes"
+            ]
+          },
+          "min_items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name",
+          "schema",
+          "required",
+          "required_by_nodes",
+          "on_missing"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "kind": {
+            "enum": [
+              "obligation",
+              "deterministic",
+              "gate",
+              "join",
+              "human"
+            ]
+          },
+          "predicate": {
+            "type": "string"
+          },
+          "package": {
+            "$ref": "common.schema.json#/$defs/package_ref"
+          },
+          "role_id": {
+            "type": "string"
+          },
+          "context_policy": {
+            "enum": [
+              "not_applicable",
+              "fresh",
+              "sealed_blind",
+              "continuing",
+              "zero_context"
+            ]
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "upstream node ids or 'input:<name>'"
+            }
+          },
+          "branch_group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nodes with the same group run in parallel with sealed findings until the group's join."
+          },
+          "source_family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only for sealed evaluation arms that require disjoint families. Research lanes use retrieval_mandate instead."
+          },
+          "retrieval_mandate": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "scope_level": {
+                    "enum": [
+                      "global",
+                      "domain",
+                      "local",
+                      "hyperlocal",
+                      "any"
+                    ]
+                  },
+                  "source_types": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "scholarly",
+                        "official",
+                        "news",
+                        "web",
+                        "dataset",
+                        "code",
+                        "user_supplied",
+                        "any"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "stance": {
+                    "enum": [
+                      "any",
+                      "contrary_only"
+                    ]
+                  },
+                  "origin": {
+                    "enum": [
+                      "retrieved",
+                      "user_supplied"
+                    ]
+                  }
+                },
+                "required": [
+                  "scope_level",
+                  "source_types",
+                  "stance",
+                  "origin"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a research lane is asked to find. Mandates may overlap; independence is computed on sources, not on lanes."
+          },
+          "budget": {
+            "type": "object",
+            "properties": {
+              "max_cost_usd": {
+                "$ref": "common.schema.json#/$defs/money_usd"
+              },
+              "max_wall_seconds": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "max_cost_usd",
+              "max_wall_seconds"
+            ],
+            "additionalProperties": false
+          },
+          "on_failure": {
+            "enum": [
+              "fail_run",
+              "mark_partial",
+              "skip_with_reason",
+              "retry_once"
+            ]
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "Predefined node the human may enable or disable at plan approval. Disabled nodes become SKIPPED with reason. Adding a new node requires a new workflow version."
+          },
+          "enabled_by_default": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "inputs",
+          "budget",
+          "on_failure"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "after": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "policy": {
+            "type": "string",
+            "description": "assurance policy id, e.g. brief.v1"
+          },
+          "blocking_verdicts": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/verdict"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "after",
+          "policy",
+          "blocking_verdicts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "run_budget": {
+      "type": "object",
+      "properties": {
+        "max_cost_usd": {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        },
+        "max_wall_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reserved_verification_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.9
+        }
+      },
+      "required": [
+        "max_cost_usd",
+        "max_wall_seconds",
+        "reserved_verification_fraction"
+      ],
+      "additionalProperties": false
+    },
+    "completion": {
+      "type": "string",
+      "description": "Plain statement of when the run is COMPLETED vs PARTIAL."
+    }
+  },
+  "required": [
+    "schema_version",
+    "workflow_id",
+    "version",
+    "inputs",
+    "nodes",
+    "gates",
+    "outputs",
+    "run_budget",
+    "completion"
+  ],
+  "additionalProperties": false
+}

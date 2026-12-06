@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/candidate.schema.json",
+  "title": "Ideation candidate",
+  "type": "object",
+  "properties": {
+    "candidate_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "lens": {
+      "type": "string"
+    },
+    "problem": {
+      "type": "string"
+    },
+    "hypothesis": {
+      "type": "string"
+    },
+    "mechanism": {
+      "type": "string"
+    },
+    "mechanism_cluster": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "closest_prior_work": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/locator"
+      }
+    },
+    "difference_from_prior": {
+      "type": "string"
+    },
+    "decisive_observation": {
+      "type": "string"
+    },
+    "minimum_test": {
+      "type": "string"
+    },
+    "estimated_cost_usd": {
+      "type": "object",
+      "properties": {
+        "low": {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        },
+        "high": {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "additionalProperties": false
+    },
+    "novelty_status": {
+      "enum": [
+        "unchecked",
+        "unresolved",
+        "overlap_found",
+        "no_overlap_found_within_search"
+      ]
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "merged",
+        "excluded_infeasible",
+        "finalist",
+        "pilot_top",
+        "pilot_random",
+        "piloted",
+        "reproduced"
+      ]
+    },
+    "lineage": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "candidate_id",
+    "lens",
+    "problem",
+    "hypothesis",
+    "mechanism",
+    "decisive_observation",
+    "minimum_test",
+    "novelty_status",
+    "status",
+    "lineage"
+  ],
+  "additionalProperties": false
+}

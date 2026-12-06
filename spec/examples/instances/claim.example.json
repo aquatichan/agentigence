@@ -1,0 +1,58 @@
+{
+ "claim_id": "claim_01JF0000000000000000000000",
+ "run_id": "run_01JF0000000000000000000000",
+ "revision": 1,
+ "text": "Route 12 lost Sunday service in the 2026 timetable.",
+ "claim_type": "observation",
+ "claimed_scope": {
+  "level": "domain",
+  "subject": "transit timetables, weekend service",
+  "time_window": "2026",
+  "parent_scope_id": null
+ },
+ "evidence_scope": {
+  "level": "domain",
+  "subject": "transit timetables, weekend service",
+  "time_window": "2026",
+  "parent_scope_id": null
+ },
+ "support_status": "supported",
+ "reproduction_level": "R2",
+ "evidence": [
+  {
+   "locator": {
+    "source_id": "src_01JF0000000000000000000000",
+    "content_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "kind": "byte_range",
+    "start": 1024,
+    "end": 1310,
+    "quote_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+   },
+   "relation": "supports"
+  }
+ ],
+ "depends_on": [
+  {
+   "kind": "source",
+   "ref": "src_01JF0000000000000000000000",
+   "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  {
+   "kind": "package",
+   "ref": "agentigence/passage-locator@0.1.0",
+   "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "kind": "policy",
+   "ref": "brief.v1",
+   "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  }
+ ],
+ "verdict_ids": [
+  "review_01JF0000000000000000000000"
+ ],
+ "objection_ids": [],
+ "status": "current",
+ "supersedes": null,
+ "date_sensitive": true
+}

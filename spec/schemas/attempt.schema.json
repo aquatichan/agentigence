@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/attempt.schema.json",
+  "title": "Attempt (effect ledger row)",
+  "description": "Docs: 01-master-architecture.md \u00a76. One row per logical effect. Retries reuse effect_id and reservation.",
+  "type": "object",
+  "properties": {
+    "attempt_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "effect_id": {
+      "type": "string",
+      "description": "hash(run_id, node_id, occurrence, input_revision) \u2014 stable logical identity"
+    },
+    "request_digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "task_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "effect_class": {
+      "enum": [
+        "billable_read",
+        "external_mutation",
+        "local_deterministic"
+      ]
+    },
+    "receiver": {
+      "type": "string",
+      "description": "e.g. anthropic.messages, mock.receiver, filesystem.artifacts"
+    },
+    "receiver_dedup": {
+      "type": "object",
+      "properties": {
+        "supports_idempotency_key": {
+          "type": "boolean"
+        },
+        "window_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "supports_lookup": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "supports_idempotency_key",
+        "window_seconds",
+        "supports_lookup"
+      ],
+      "additionalProperties": false
+    },
+    "state": {
+      "enum": [
+        "INTENDED",
+        "RESERVED",
+        "DISPATCHED",
+        "ACKNOWLEDGED",
+        "SETTLED",
+        "UNCERTAIN",
+        "UNRESOLVABLE",
+        "ABANDONED",
+        "REFUSED"
+      ]
+    },
+    "reservation_usd": {
+      "$ref": "common.schema.json#/$defs/money_usd"
+    },
+    "settled_usd": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "grant_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "policy_revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "provider_request_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/model_identity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "usage": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "response_artifact_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lease_token": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "attempt_id",
+    "effect_id",
+    "request_digest",
+    "task_id",
+    "effect_class",
+    "receiver",
+    "receiver_dedup",
+    "state",
+    "reservation_usd",
+    "grant_id",
+    "policy_revision",
+    "lease_token",
+    "created_at",
+    "updated_at"
+  ],
+  "additionalProperties": false
+}

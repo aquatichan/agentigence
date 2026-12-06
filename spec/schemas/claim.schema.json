@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/claim.schema.json",
+  "title": "Claim (atomic, with support, reproduction level and dependencies)",
+  "description": "Docs: 01-master-architecture.md \u00a77. support_status comes from checker verdicts; reproduction_level is computed by the controller from records only.",
+  "type": "object",
+  "properties": {
+    "claim_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "claim_type": {
+      "enum": [
+        "observation",
+        "computation",
+        "inference",
+        "assumption",
+        "forecast",
+        "recommendation",
+        "abstention"
+      ]
+    },
+    "claimed_scope": {
+      "$ref": "common.schema.json#/$defs/scope"
+    },
+    "evidence_scope": {
+      "$ref": "common.schema.json#/$defs/scope"
+    },
+    "support_status": {
+      "$ref": "common.schema.json#/$defs/support_status"
+    },
+    "reproduction_level": {
+      "$ref": "common.schema.json#/$defs/reproduction_level"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "locator": {
+            "$ref": "common.schema.json#/$defs/locator"
+          },
+          "relation": {
+            "enum": [
+              "supports",
+              "contradicts",
+              "qualifies",
+              "context"
+            ]
+          }
+        },
+        "required": [
+          "locator",
+          "relation"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "depends_on": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "source",
+              "artifact",
+              "package",
+              "scorer",
+              "policy",
+              "grant",
+              "claim",
+              "model",
+              "human_instruction"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "digest": {
+            "$ref": "common.schema.json#/$defs/digest"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "digest"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Declared read-set. Completeness holds only for brokered inputs."
+    },
+    "verdict_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/id"
+      }
+    },
+    "objection_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/id"
+      }
+    },
+    "status": {
+      "enum": [
+        "current",
+        "stale",
+        "narrowed",
+        "unresolved",
+        "withdrawn"
+      ]
+    },
+    "supersedes": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "date_sensitive": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "claim_id",
+    "run_id",
+    "revision",
+    "text",
+    "claim_type",
+    "claimed_scope",
+    "evidence_scope",
+    "support_status",
+    "reproduction_level",
+    "evidence",
+    "depends_on",
+    "verdict_ids",
+    "objection_ids",
+    "status",
+    "date_sensitive"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,14 @@
+{
+ "grant_id": "grant_01JF0000000000000000000000",
+ "principal": "task_01JF0000000000000000000000",
+ "audience": "anthropic.messages",
+ "effect": "model_call",
+ "input_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+ "allowed_flow_destinations": [
+  "provider:anthropic"
+ ],
+ "cost_cap_usd": 0.1,
+ "uses_remaining": 1,
+ "expires_at": "2026-12-05T12:15:00Z",
+ "issued_policy_revision": 0
+}

@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/approval.schema.json",
+  "title": "One-use approval bound to an exact action",
+  "type": "object",
+  "properties": {
+    "approval_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "approver": {
+      "type": "string",
+      "pattern": "^human:"
+    },
+    "action": {
+      "type": "string"
+    },
+    "subject_id": {
+      "type": "string"
+    },
+    "input_digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "destination": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "max_cost_usd": {
+      "$ref": "common.schema.json#/$defs/money_usd"
+    },
+    "policy_revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "granted_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "expires_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "consumed_by_event": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "approval_id",
+    "approver",
+    "action",
+    "subject_id",
+    "input_digest",
+    "max_cost_usd",
+    "policy_revision",
+    "granted_at",
+    "expires_at"
+  ],
+  "additionalProperties": false
+}

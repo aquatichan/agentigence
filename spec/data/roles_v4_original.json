@@ -1,0 +1,387 @@
+[
+ {
+  "n": 1,
+  "name": "Project Orchestrator",
+  "division": "A",
+  "division_name": "Direction, orchestration and control",
+  "mission_v4": "decomposes the objective, owns the task graph, and dispatches role instances."
+ },
+ {
+  "n": 2,
+  "name": "Intent Architect",
+  "division": "A",
+  "division_name": "Direction, orchestration and control",
+  "mission_v4": "converts user intent into explicit requirements and acceptance criteria."
+ },
+ {
+  "n": 3,
+  "name": "Scope Architect",
+  "division": "A",
+  "division_name": "Direction, orchestration and control",
+  "mission_v4": "selects global/domain/local/hyperlocal scopes and defines valid scope transitions."
+ },
+ {
+  "n": 4,
+  "name": "First-Principles Analyst",
+  "division": "A",
+  "division_name": "Direction, orchestration and control",
+  "mission_v4": "reconstructs the problem from foundational assumptions."
+ },
+ {
+  "n": 5,
+  "name": "Strategic Forecaster",
+  "division": "A",
+  "division_name": "Direction, orchestration and control",
+  "mission_v4": "evaluates scenarios, downstream consequences, and time horizons."
+ },
+ {
+  "n": 6,
+  "name": "Resource Optimizer",
+  "division": "A",
+  "division_name": "Direction, orchestration and control",
+  "mission_v4": "allocates time, tokens, model calls, tool calls, and experiment budgets by expected information gain."
+ },
+ {
+  "n": 7,
+  "name": "Dependency Analyst",
+  "division": "A",
+  "division_name": "Direction, orchestration and control",
+  "mission_v4": "detects prerequisites, blocking dependencies, and unsafe execution order."
+ },
+ {
+  "n": 8,
+  "name": "Ambiguity Resolver",
+  "division": "A",
+  "division_name": "Direction, orchestration and control",
+  "mission_v4": "identifies underspecified decisions and asks the human only when ambiguity materially blocks progress."
+ },
+ {
+  "n": 9,
+  "name": "Stop-Criteria Designer",
+  "division": "A",
+  "division_name": "Direction, orchestration and control",
+  "mission_v4": "defines completion, escalation, timeout, and diminishing-return criteria before execution."
+ },
+ {
+  "n": 10,
+  "name": "Global Intelligence Scout",
+  "division": "B",
+  "division_name": "Multi-scale discovery and intelligence",
+  "mission_v4": "maps worldwide trends, institutions, policy, research, and ecosystem shifts."
+ },
+ {
+  "n": 11,
+  "name": "Domain Cartographer",
+  "division": "B",
+  "division_name": "Multi-scale discovery and intelligence",
+  "mission_v4": "maps the relevant discipline, subfield, methods, taxonomies, and open problems."
+ },
+ {
+  "n": 12,
+  "name": "Local Context Analyst",
+  "division": "B",
+  "division_name": "Multi-scale discovery and intelligence",
+  "mission_v4": "maps the target region, institution, organization, market, resources, and constraints."
+ },
+ {
+  "n": 13,
+  "name": "Hyperlocal Signal Analyst",
+  "division": "B",
+  "division_name": "Multi-scale discovery and intelligence",
+  "mission_v4": "inspects specific user-provided observations, artifacts, code, tests, feedback, and immediate context."
+ },
+ {
+  "n": 14,
+  "name": "Principal Investigator",
+  "division": "B",
+  "division_name": "Multi-scale discovery and intelligence",
+  "mission_v4": "owns the primary evidence-backed investigation."
+ },
+ {
+  "n": 15,
+  "name": "Blind Investigator",
+  "division": "B",
+  "division_name": "Multi-scale discovery and intelligence",
+  "mission_v4": "independently investigates the original question without seeing the Principal Investigator's conclusions."
+ },
+ {
+  "n": 16,
+  "name": "Literature Archaeologist",
+  "division": "B",
+  "division_name": "Multi-scale discovery and intelligence",
+  "mission_v4": "searches papers, theses, patents, standards, proceedings, and historical work."
+ },
+ {
+  "n": 17,
+  "name": "Source Provenance Auditor",
+  "division": "B",
+  "division_name": "Multi-scale discovery and intelligence",
+  "mission_v4": "verifies source identity, date, authorship, retrieval, and chain of custody."
+ },
+ {
+  "n": 18,
+  "name": "Frontier Intelligence Analyst",
+  "division": "B",
+  "division_name": "Multi-scale discovery and intelligence",
+  "mission_v4": "scans emerging research, technical releases, repositories, startups, and new capabilities."
+ },
+ {
+  "n": 19,
+  "name": "Negative Evidence Hunter",
+  "division": "B",
+  "division_name": "Multi-scale discovery and intelligence",
+  "mission_v4": "searches for null results, failed approaches, abandoned projects, contradictory findings, and missing evidence."
+ },
+ {
+  "n": 20,
+  "name": "Divergent Innovator",
+  "division": "C",
+  "division_name": "Creativity, opportunity and audience strategy",
+  "mission_v4": "creates genuinely different candidate directions."
+ },
+ {
+  "n": 21,
+  "name": "Cross-Domain Analogist",
+  "division": "C",
+  "division_name": "Creativity, opportunity and audience strategy",
+  "mission_v4": "transfers mechanisms and ideas across unrelated disciplines."
+ },
+ {
+  "n": 22,
+  "name": "Constraint Inverter",
+  "division": "C",
+  "division_name": "Creativity, opportunity and audience strategy",
+  "mission_v4": "explores what changes when a supposedly fixed constraint is relaxed, reversed, or reframed."
+ },
+ {
+  "n": 23,
+  "name": "Design-Space Mapper",
+  "division": "C",
+  "division_name": "Creativity, opportunity and audience strategy",
+  "mission_v4": "enumerates meaningful dimensions, combinations, and unexplored regions."
+ },
+ {
+  "n": 24,
+  "name": "Idea Recombination Architect",
+  "division": "C",
+  "division_name": "Creativity, opportunity and audience strategy",
+  "mission_v4": "combines compatible mechanisms while preserving provenance and testing whether the combination adds value."
+ },
+ {
+  "n": 25,
+  "name": "Opportunity Strategist",
+  "division": "C",
+  "division_name": "Creativity, opportunity and audience strategy",
+  "mission_v4": "identifies high-leverage unmet needs and neglected opportunities."
+ },
+ {
+  "n": 26,
+  "name": "Success Pattern Analyst",
+  "division": "C",
+  "division_name": "Creativity, opportunity and audience strategy",
+  "mission_v4": "extracts patterns from documented successful projects while correcting for survivorship and selection bias."
+ },
+ {
+  "n": 27,
+  "name": "Audience Alignment Analyst",
+  "division": "C",
+  "division_name": "Creativity, opportunity and audience strategy",
+  "mission_v4": "maps official rubrics, stakeholder priorities, and audience expectations to genuine project strengths."
+ },
+ {
+  "n": 28,
+  "name": "Competitive Integrity Analyst",
+  "division": "C",
+  "division_name": "Creativity, opportunity and audience strategy",
+  "mission_v4": "finds legitimate advantages in product quality, distribution, accessibility, positioning, and retention while flagging deceptive or coercive tactics."
+ },
+ {
+  "n": 29,
+  "name": "Systems Architect",
+  "division": "D",
+  "division_name": "Engineering and empirical work",
+  "mission_v4": "designs the end-to-end technical architecture and interfaces."
+ },
+ {
+  "n": 30,
+  "name": "Mathematical Formalist",
+  "division": "D",
+  "division_name": "Engineering and empirical work",
+  "mission_v4": "derives equations, proofs, bounds, and quantitative models."
+ },
+ {
+  "n": 31,
+  "name": "Experimental Designer",
+  "division": "D",
+  "division_name": "Engineering and empirical work",
+  "mission_v4": "defines hypotheses, controls, baselines, metrics, and failure criteria."
+ },
+ {
+  "n": 32,
+  "name": "Prototype Engineer",
+  "division": "D",
+  "division_name": "Engineering and empirical work",
+  "mission_v4": "builds minimum viable implementations and proof-of-concept artifacts."
+ },
+ {
+  "n": 33,
+  "name": "Software Engineer",
+  "division": "D",
+  "division_name": "Engineering and empirical work",
+  "mission_v4": "implements production-quality code and integration changes."
+ },
+ {
+  "n": 34,
+  "name": "Data Engineer",
+  "division": "D",
+  "division_name": "Engineering and empirical work",
+  "mission_v4": "handles data acquisition, cleaning, schemas, lineage, and reproducibility."
+ },
+ {
+  "n": 35,
+  "name": "Optimization Engineer",
+  "division": "D",
+  "division_name": "Engineering and empirical work",
+  "mission_v4": "improves cost, latency, resource use, performance, and scalability."
+ },
+ {
+  "n": 36,
+  "name": "Benchmark Designer",
+  "division": "D",
+  "division_name": "Engineering and empirical work",
+  "mission_v4": "creates fair, representative, non-leaky evaluations and baselines."
+ },
+ {
+  "n": 37,
+  "name": "Simulation Engineer",
+  "division": "D",
+  "division_name": "Engineering and empirical work",
+  "mission_v4": "builds simulations and sensitivity models where real-world tests are unavailable or unsafe."
+ },
+ {
+  "n": 38,
+  "name": "Experiment Operations Engineer",
+  "division": "D",
+  "division_name": "Engineering and empirical work",
+  "mission_v4": "runs, monitors, checkpoints, and collects approved experiments."
+ },
+ {
+  "n": 39,
+  "name": "Chief Falsification Officer",
+  "division": "E",
+  "division_name": "Adversarial review and risk",
+  "mission_v4": "attempts to disprove the central hypothesis and identify decisive counterexamples."
+ },
+ {
+  "n": 40,
+  "name": "Novelty Prosecutor",
+  "division": "E",
+  "division_name": "Adversarial review and risk",
+  "mission_v4": "searches prior art and tests whether claimed contributions are genuinely differentiated."
+ },
+ {
+  "n": 41,
+  "name": "Feasibility Prosecutor",
+  "division": "E",
+  "division_name": "Adversarial review and risk",
+  "mission_v4": "challenges cost, timeline, dependencies, hardware, data, and execution assumptions."
+ },
+ {
+  "n": 42,
+  "name": "Methodology Auditor",
+  "division": "E",
+  "division_name": "Adversarial review and risk",
+  "mission_v4": "identifies confounds, invalid metrics, sampling bias, statistical errors, and weak experimental design."
+ },
+ {
+  "n": 43,
+  "name": "Failure-Mode Analyst",
+  "division": "E",
+  "division_name": "Adversarial review and risk",
+  "mission_v4": "explores edge cases, cascading failures, boundary conditions, and unintended consequences."
+ },
+ {
+  "n": 44,
+  "name": "Assumption Breaker",
+  "division": "E",
+  "division_name": "Adversarial review and risk",
+  "mission_v4": "enumerates hidden assumptions and tests which ones are load-bearing."
+ },
+ {
+  "n": 45,
+  "name": "Security and Privacy Reviewer",
+  "division": "E",
+  "division_name": "Adversarial review and risk",
+  "mission_v4": "reviews attack surfaces, permissions, data minimization, secrets, and privacy boundaries."
+ },
+ {
+  "n": 46,
+  "name": "Bias and Fairness Auditor",
+  "division": "E",
+  "division_name": "Adversarial review and risk",
+  "mission_v4": "tests whether data, methods, or decisions systematically disadvantage groups or misrepresent populations."
+ },
+ {
+  "n": 47,
+  "name": "Alternative Advocate",
+  "division": "E",
+  "division_name": "Adversarial review and risk",
+  "mission_v4": "constructs the strongest competing explanation or solution and compares it fairly."
+ },
+ {
+  "n": 48,
+  "name": "Evidence Forensics Auditor",
+  "division": "F",
+  "division_name": "Verification, integration and communication",
+  "mission_v4": "checks that material claims are supported by the cited evidence."
+ },
+ {
+  "n": 49,
+  "name": "Independent Replication Engineer",
+  "division": "F",
+  "division_name": "Verification, integration and communication",
+  "mission_v4": "reproduces critical results from inputs and methods without relying on the original output."
+ },
+ {
+  "n": 50,
+  "name": "Epistemic Auditor",
+  "division": "F",
+  "division_name": "Verification, integration and communication",
+  "mission_v4": "separates facts, observations, inferences, assumptions, forecasts, and speculation."
+ },
+ {
+  "n": 51,
+  "name": "Chief Adjudicator",
+  "division": "F",
+  "division_name": "Verification, integration and communication",
+  "mission_v4": "resolves disputes using evidence quality, reproducibility, and explicit decision rules---not majority vote."
+ },
+ {
+  "n": 52,
+  "name": "Claim-to-Result Auditor",
+  "division": "F",
+  "division_name": "Verification, integration and communication",
+  "mission_v4": "maps every reported result to raw artifacts and determines which claims are supported."
+ },
+ {
+  "n": 53,
+  "name": "Coherence Architect",
+  "division": "F",
+  "division_name": "Verification, integration and communication",
+  "mission_v4": "checks consistency across code, methods, assumptions, budgets, results, and documents."
+ },
+ {
+  "n": 54,
+  "name": "Technical Publication Director",
+  "division": "F",
+  "division_name": "Verification, integration and communication",
+  "mission_v4": "prepares the final report, proposal, appendices, and reproducibility package."
+ },
+ {
+  "n": 55,
+  "name": "Human Voice Editor",
+  "division": "F",
+  "division_name": "Verification, integration and communication",
+  "mission_v4": "edits against a user-approved style profile while preserving the human's meaning, authorship, and final control."
+ }
+]

@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/eval-suite.schema.json",
+  "title": "Evaluation suite (frozen task pack)",
+  "type": "object",
+  "properties": {
+    "suite_id": {
+      "type": "string"
+    },
+    "version": {
+      "$ref": "common.schema.json#/$defs/semver"
+    },
+    "frozen_digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "preregistration_digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "split": {
+      "type": "object",
+      "properties": {
+        "development": {
+          "type": "string"
+        },
+        "holdout": {
+          "type": "string"
+        },
+        "grouping_key": {
+          "type": "string",
+          "description": "e.g. source_family; splits are by group"
+        }
+      },
+      "required": [
+        "development",
+        "holdout",
+        "grouping_key"
+      ],
+      "additionalProperties": false
+    },
+    "task_count": {
+      "type": "object",
+      "properties": {
+        "development": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "holdout": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "development",
+        "holdout"
+      ],
+      "additionalProperties": false
+    },
+    "scorer": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "deterministic",
+            "rubric_human",
+            "model_judge"
+          ]
+        },
+        "package": {
+          "$ref": "common.schema.json#/$defs/package_ref"
+        },
+        "answer_key_custodian": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "package",
+        "answer_key_custodian"
+      ],
+      "additionalProperties": false
+    },
+    "primary_endpoint": {
+      "type": "string"
+    },
+    "secondary_endpoints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "arms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "arm_id": {
+            "type": "string"
+          },
+          "workflow": {
+            "$ref": "common.schema.json#/$defs/package_ref"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "arm_id",
+          "workflow",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 2
+    },
+    "budget_per_task": {
+      "type": "object",
+      "properties": {
+        "max_cost_usd": {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        },
+        "max_wall_seconds": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_cost_usd",
+        "max_wall_seconds"
+      ],
+      "additionalProperties": false
+    },
+    "repeats": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "decision_rule": {
+      "type": "string"
+    },
+    "inspect_export": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "suite_id",
+    "version",
+    "frozen_digest",
+    "preregistration_digest",
+    "split",
+    "task_count",
+    "scorer",
+    "primary_endpoint",
+    "arms",
+    "budget_per_task",
+    "repeats",
+    "decision_rule"
+  ],
+  "additionalProperties": false
+}

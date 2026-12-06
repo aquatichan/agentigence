@@ -1,0 +1,283 @@
+{
+ "schema_version": "0.1",
+ "workflow_id": "agentigence/claim-support-brief-sealed-lane",
+ "version": "0.1.0-arm",
+ "inputs": [
+  {
+   "name": "draft",
+   "schema": "text/markdown",
+   "required": true,
+   "required_by_nodes": [],
+   "on_missing": "refuse_run"
+  },
+  {
+   "name": "sources",
+   "schema": "source-list.v1",
+   "required": true,
+   "required_by_nodes": [],
+   "on_missing": "refuse_run"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "snapshot_sources",
+   "kind": "deterministic",
+   "inputs": [
+    "input:sources"
+   ],
+   "budget": {
+    "max_cost_usd": 0,
+    "max_wall_seconds": 120
+   },
+   "on_failure": "fail_run",
+   "package": {
+    "id": "agentigence/source-check",
+    "version": "0.1.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "id": "extract_claims",
+   "kind": "obligation",
+   "inputs": [
+    "input:draft",
+    "snapshot_sources"
+   ],
+   "budget": {
+    "max_cost_usd": 0.2,
+    "max_wall_seconds": 180
+   },
+   "on_failure": "fail_run",
+   "predicate": "extract_material_claims",
+   "role_id": "intake_analyst",
+   "context_policy": "fresh",
+   "package": {
+    "id": "agentigence/intake-analyst",
+    "version": "0.1.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "id": "approve_obligations",
+   "kind": "human",
+   "inputs": [
+    "extract_claims"
+   ],
+   "budget": {
+    "max_cost_usd": 0,
+    "max_wall_seconds": 86400
+   },
+   "on_failure": "fail_run"
+  },
+  {
+   "id": "locate_passages",
+   "kind": "obligation",
+   "inputs": [
+    "approve_obligations",
+    "snapshot_sources"
+   ],
+   "budget": {
+    "max_cost_usd": 0.5,
+    "max_wall_seconds": 600
+   },
+   "on_failure": "mark_partial",
+   "predicate": "passage_supports_claim",
+   "role_id": "investigator",
+   "context_policy": "fresh",
+   "branch_group": "primary",
+   "source_family": "cited",
+   "package": {
+    "id": "agentigence/passage-locator",
+    "version": "0.1.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "id": "locate_passages_blind",
+   "kind": "obligation",
+   "inputs": [
+    "approve_obligations",
+    "snapshot_sources"
+   ],
+   "budget": {
+    "max_cost_usd": 0.5,
+    "max_wall_seconds": 600
+   },
+   "on_failure": "mark_partial",
+   "predicate": "passage_supports_claim",
+   "role_id": "blind_investigator",
+   "context_policy": "sealed_blind",
+   "branch_group": "sealed",
+   "source_family": "disjoint",
+   "package": {
+    "id": "agentigence/passage-locator",
+    "version": "0.1.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "id": "deterministic_checks",
+   "kind": "deterministic",
+   "inputs": [
+    "locate_passages",
+    "locate_passages_blind"
+   ],
+   "budget": {
+    "max_cost_usd": 0,
+    "max_wall_seconds": 120
+   },
+   "on_failure": "fail_run",
+   "package": {
+    "id": "agentigence/locator-unit-check",
+    "version": "0.1.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "id": "semantic_support",
+   "kind": "obligation",
+   "inputs": [
+    "deterministic_checks"
+   ],
+   "budget": {
+    "max_cost_usd": 0.8,
+    "max_wall_seconds": 600
+   },
+   "on_failure": "mark_partial",
+   "predicate": "passage_supports_claim",
+   "role_id": "evidence_auditor",
+   "context_policy": "zero_context",
+   "package": {
+    "id": "agentigence/support-reader",
+    "version": "0.1.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "id": "counterexamples",
+   "kind": "obligation",
+   "inputs": [
+    "deterministic_checks"
+   ],
+   "budget": {
+    "max_cost_usd": 0.5,
+    "max_wall_seconds": 600
+   },
+   "on_failure": "mark_partial",
+   "predicate": "find_counterexample",
+   "role_id": "counterexample_reviewer",
+   "context_policy": "fresh",
+   "package": {
+    "id": "agentigence/counterexample-reviewer",
+    "version": "0.1.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "id": "join_evidence",
+   "kind": "join",
+   "inputs": [
+    "semantic_support",
+    "counterexamples"
+   ],
+   "budget": {
+    "max_cost_usd": 0,
+    "max_wall_seconds": 30
+   },
+   "on_failure": "mark_partial"
+  },
+  {
+   "id": "propose_resolutions",
+   "kind": "obligation",
+   "inputs": [
+    "join_evidence"
+   ],
+   "budget": {
+    "max_cost_usd": 0.2,
+    "max_wall_seconds": 300
+   },
+   "on_failure": "mark_partial",
+   "predicate": "propose_resolution",
+   "role_id": "adjudicator",
+   "context_policy": "fresh",
+   "package": {
+    "id": "agentigence/adjudicator",
+    "version": "0.1.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "id": "render_brief",
+   "kind": "obligation",
+   "inputs": [
+    "propose_resolutions"
+   ],
+   "budget": {
+    "max_cost_usd": 0.2,
+    "max_wall_seconds": 300
+   },
+   "on_failure": "fail_run",
+   "predicate": "render_brief",
+   "role_id": "report_writer",
+   "context_policy": "fresh",
+   "package": {
+    "id": "agentigence/report-writer",
+    "version": "0.1.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "id": "anchor_check",
+   "kind": "deterministic",
+   "inputs": [
+    "render_brief"
+   ],
+   "budget": {
+    "max_cost_usd": 0,
+    "max_wall_seconds": 60
+   },
+   "on_failure": "fail_run",
+   "package": {
+    "id": "agentigence/anchor-check",
+    "version": "0.1.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  }
+ ],
+ "gates": [
+  {
+   "id": "evidence_gate",
+   "after": [
+    "join_evidence"
+   ],
+   "policy": "brief.v1",
+   "blocking_verdicts": [
+    "FAIL",
+    "ERROR",
+    "REVIEW_UNAVAILABLE"
+   ]
+  },
+  {
+   "id": "export_gate",
+   "after": [
+    "anchor_check"
+   ],
+   "policy": "export.v1",
+   "blocking_verdicts": [
+    "FAIL",
+    "ERROR",
+    "STALE"
+   ]
+  }
+ ],
+ "outputs": [
+  "render_brief",
+  "anchor_check"
+ ],
+ "run_budget": {
+  "max_cost_usd": 3.0,
+  "max_wall_seconds": 900,
+  "reserved_verification_fraction": 0.3
+ },
+ "completion": "Evaluation arm only (ADR-006). Same as claim-support-brief; total spend equals the primary workflow's by splitting the locator budget."
+}

@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/run-bundle.schema.json",
+  "title": "Run bundle manifest (bundle.json)",
+  "description": "Docs: 13-data-model-and-api.md \u00a76. Also emitted as ro-crate-metadata.json (RO-Crate 1.2) and an in-toto Statement over this file.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "mode": {
+      "enum": [
+        "simulation",
+        "replay",
+        "fresh_live"
+      ]
+    },
+    "workflow": {
+      "$ref": "common.schema.json#/$defs/package_ref"
+    },
+    "lock_digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "started_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "ended_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "final_state": {
+      "enum": [
+        "COMPLETED",
+        "PARTIAL",
+        "FAILED",
+        "CANCELLED"
+      ]
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "digest": {
+            "$ref": "common.schema.json#/$defs/digest"
+          },
+          "export": {
+            "enum": [
+              "included",
+              "redacted",
+              "private_reference"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "digest",
+          "export"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "event_log_head": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "checkpoint_signature": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Detached signature over event_log_head; meaning limited by key custody."
+    },
+    "spend": {
+      "type": "object",
+      "properties": {
+        "settled_usd": {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        },
+        "held_usd": {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        },
+        "unresolvable_charged_usd": {
+          "$ref": "common.schema.json#/$defs/money_usd"
+        }
+      },
+      "required": [
+        "settled_usd",
+        "held_usd",
+        "unresolvable_charged_usd"
+      ],
+      "additionalProperties": false
+    },
+    "claims_by_level": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "open_objections": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "not_checked": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "incomplete_tasks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "mode",
+    "workflow",
+    "lock_digest",
+    "started_at",
+    "final_state",
+    "files",
+    "event_log_head",
+    "spend",
+    "claims_by_level",
+    "open_objections",
+    "not_checked",
+    "incomplete_tasks"
+  ],
+  "additionalProperties": false
+}

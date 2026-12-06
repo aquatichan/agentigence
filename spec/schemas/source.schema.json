@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/source.schema.json",
+  "title": "Source record",
+  "type": "object",
+  "properties": {
+    "source_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "kind": {
+      "enum": [
+        "paper",
+        "specification",
+        "dataset",
+        "web_page",
+        "repository",
+        "document",
+        "standard",
+        "other"
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "identifier": {
+      "type": "string",
+      "description": "DOI, arXiv id, URL or local path"
+    },
+    "retrieved_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "content_digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "edition": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "existence_check": {
+      "enum": [
+        "verified",
+        "unverified",
+        "not_found"
+      ]
+    },
+    "source_family": {
+      "type": "string",
+      "description": "Used to assign disjoint families to sealed evaluation branches."
+    },
+    "canonical_id": {
+      "type": "string",
+      "description": "One identity per work: normalized DOI/arXiv id/URL, else content digest. Duplicates across lanes collapse to it."
+    },
+    "retrieved_by": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Node ids (lanes) that retrieved this canonical source."
+    },
+    "ancestry": {
+      "type": "object",
+      "properties": {
+        "author_group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "publisher": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data_origin": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Dataset or primary study the source's evidence comes from"
+        },
+        "derived_from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "canonical_ids this source cites as its evidence for the relevant finding"
+        }
+      },
+      "required": [
+        "author_group",
+        "publisher",
+        "data_origin",
+        "derived_from"
+      ],
+      "additionalProperties": false
+    },
+    "quality": {
+      "enum": [
+        "primary",
+        "peer_reviewed",
+        "official_doc",
+        "institutional",
+        "secondary",
+        "unverified_commentary"
+      ]
+    },
+    "flow_label": {
+      "$ref": "common.schema.json#/$defs/flow_label"
+    }
+  },
+  "required": [
+    "source_id",
+    "kind",
+    "title",
+    "identifier",
+    "retrieved_at",
+    "content_digest",
+    "existence_check",
+    "source_family",
+    "canonical_id",
+    "retrieved_by",
+    "ancestry",
+    "quality",
+    "flow_label"
+  ],
+  "additionalProperties": false
+}

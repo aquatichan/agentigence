@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/review.schema.json",
+  "title": "Review verdict with independence profile",
+  "type": "object",
+  "properties": {
+    "review_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "subject_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "subject_digests": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/digest"
+      },
+      "minItems": 1
+    },
+    "audit_kind": {
+      "enum": [
+        "source_existence",
+        "locator_match",
+        "entailment",
+        "numeric_recompute",
+        "experiment_integrity",
+        "result_to_claim",
+        "report_to_evidence",
+        "citation",
+        "kill_argument",
+        "scope_drift",
+        "coherence"
+      ]
+    },
+    "verdict": {
+      "$ref": "common.schema.json#/$defs/verdict"
+    },
+    "per_claim": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claim_id": {
+            "type": "string"
+          },
+          "support_status": {
+            "$ref": "common.schema.json#/$defs/support_status"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim_id",
+          "support_status",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "deterministic": {
+      "type": "boolean"
+    },
+    "independence": {
+      "type": "object",
+      "properties": {
+        "executor": {
+          "$ref": "common.schema.json#/$defs/model_identity"
+        },
+        "reviewer": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/model_identity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fresh_context": {
+          "type": "boolean"
+        },
+        "saw_executor_conclusions": {
+          "type": "boolean"
+        },
+        "independent_retrieval": {
+          "type": "boolean"
+        },
+        "read_primary_artifacts": {
+          "type": "boolean"
+        },
+        "recomputed": {
+          "type": "boolean"
+        },
+        "shared_source_families": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "shared_prompt_template_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "measured_catch_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "From withheld-fact fixtures; null means 'independent' may not be claimed."
+        }
+      },
+      "required": [
+        "executor",
+        "reviewer",
+        "fresh_context",
+        "saw_executor_conclusions",
+        "independent_retrieval",
+        "read_primary_artifacts",
+        "recomputed",
+        "shared_source_families",
+        "measured_catch_rate"
+      ],
+      "additionalProperties": false
+    },
+    "attempt_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "review_id",
+    "subject_ids",
+    "subject_digests",
+    "audit_kind",
+    "verdict",
+    "deterministic",
+    "independence",
+    "created_at"
+  ],
+  "additionalProperties": false
+}

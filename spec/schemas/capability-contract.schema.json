@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/capability-contract.schema.json",
+  "title": "Capability contract (the replaceable unit)",
+  "description": "Declares one typed obligation predicate a package can discharge, with meaning-and-scope fixtures. Docs: 10-package-development.md \u00a73.",
+  "type": "object",
+  "properties": {
+    "predicate": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "e.g. passage_supports_claim, quantity_in_edition"
+    },
+    "predicate_version": {
+      "$ref": "common.schema.json#/$defs/semver"
+    },
+    "meaning": {
+      "type": "string",
+      "minLength": 40,
+      "description": "Plain-language definition of what a true result asserts, including edge cases."
+    },
+    "parameters_schema": {
+      "type": "object",
+      "description": "Embedded JSON Schema for obligation parameters."
+    },
+    "result_schema": {
+      "type": "object",
+      "description": "Embedded JSON Schema for the typed result."
+    },
+    "result_kinds": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "candidate",
+          "contrary_evidence",
+          "missing_input",
+          "failure",
+          "abstain"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "determinism": {
+      "enum": [
+        "deterministic",
+        "stochastic"
+      ]
+    },
+    "fixtures": {
+      "type": "object",
+      "properties": {
+        "meaning": {
+          "type": "string",
+          "description": "Path to meaning fixtures (positive, negative, wrong-unit, wrong-edition, scope-mismatch cases)."
+        },
+        "min_cases": {
+          "type": "integer",
+          "minimum": 10
+        }
+      },
+      "required": [
+        "meaning",
+        "min_cases"
+      ],
+      "additionalProperties": false
+    },
+    "child_predicates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Obligations this capability may PROPOSE. Proposals are logged; dispatch requires approval in v1."
+    }
+  },
+  "required": [
+    "predicate",
+    "predicate_version",
+    "meaning",
+    "parameters_schema",
+    "result_schema",
+    "result_kinds",
+    "determinism",
+    "fixtures"
+  ],
+  "additionalProperties": false
+}

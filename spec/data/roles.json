@@ -1,0 +1,2284 @@
+[
+ {
+  "v4_number": 1,
+  "name": "Project Orchestrator",
+  "division": "A",
+  "mission": "Decomposes the objective, owns the task graph, and dispatches role instances.",
+  "in_scope": [
+   "deterministic controller code"
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "delegation to a model"
+  ],
+  "model_tier": "none",
+  "context_policy": "not_applicable",
+  "evaluation": [
+   "unit and fault-matrix tests in 15-acceptance-tests.md"
+  ],
+  "failure_conditions": [
+   "any LLM output used as the decision"
+  ],
+  "escalation": "Controller errors halt the run in PARTIAL with reason.",
+  "merged_into": null,
+  "role_id": "project_orchestrator",
+  "disposition": "controller_function",
+  "release_phase": "v0.1",
+  "disposition_note": "Task-graph compilation and dispatch from a fixed workflow package. An LLM may later propose a recipe, but it is queued for human approval."
+ },
+ {
+  "v4_number": 2,
+  "name": "Intent Architect",
+  "division": "A",
+  "mission": "Turn the user's request and draft into an explicit, editable list of root obligations (claims to check, scope, acceptance policy) and the questions that genuinely block progress.",
+  "in_scope": [
+   "extract material claims from a draft",
+   "propose root obligations with scope fields",
+   "flag ambiguity that changes the obligation list",
+   "propose claimed_scope for each claim"
+  ],
+  "out_of_scope": [
+   "checking any claim",
+   "choosing packages or budgets",
+   "dispatching work",
+   "editing the user's draft"
+  ],
+  "inputs": [
+   "draft text artifact",
+   "cited source list",
+   "user constraints"
+  ],
+  "outputs": [
+   "obligation proposals (status proposed_pending_approval)",
+   "clarification questions"
+  ],
+  "predicates": [
+   "extract_material_claims"
+  ],
+  "grants": [
+   "model_call (strong tier)",
+   "read_artifact (draft only)"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "claim-extraction recall vs seeded gold claim list (\u22650.9 target, provisional)",
+   "human edit rate of proposed obligations"
+  ],
+  "failure_conditions": [
+   "misses a material claim present in gold",
+   "invents a claim not in the draft",
+   "proposes scope wider than the draft states"
+  ],
+  "escalation": "Human approves the obligation list before any checking is dispatched (UI: `ih obligations review`).",
+  "merged_into": null,
+  "role_id": "intake_analyst",
+  "disposition": "launch",
+  "release_phase": "v0.1",
+  "disposition_note": "Absorbs V4 roles 3, 8"
+ },
+ {
+  "v4_number": 3,
+  "name": "Scope Architect",
+  "division": "A",
+  "mission": "Selects global/domain/local/hyperlocal scopes and defines valid scope transitions.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through intake_analyst"
+  ],
+  "failure_conditions": [
+   "see intake_analyst"
+  ],
+  "escalation": "see intake_analyst",
+  "merged_into": "intake_analyst",
+  "role_id": "scope_architect",
+  "disposition": "merged",
+  "release_phase": "v0.1",
+  "disposition_note": "Merged into intake_analyst; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 4,
+  "name": "First-Principles Analyst",
+  "division": "A",
+  "mission": "Reconstructs the problem from foundational assumptions.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "unevaluated; same promotion rule as deferred roles"
+  ],
+  "failure_conditions": [
+   "not applicable until promoted"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "first_principles_analyst",
+  "disposition": "catalogue",
+  "release_phase": "later",
+  "disposition_note": "No first workflow uses it; kept as an unevaluated note."
+ },
+ {
+  "v4_number": 5,
+  "name": "Strategic Forecaster",
+  "division": "A",
+  "mission": "Evaluates scenarios, downstream consequences, and time horizons.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "unevaluated; same promotion rule as deferred roles"
+  ],
+  "failure_conditions": [
+   "not applicable until promoted"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "strategic_forecaster",
+  "disposition": "catalogue",
+  "release_phase": "later",
+  "disposition_note": "Forecasting is outside the first user's job."
+ },
+ {
+  "v4_number": 6,
+  "name": "Resource Optimizer",
+  "division": "A",
+  "mission": "Allocates time, tokens, model calls, tool calls, and experiment budgets by expected information gain.",
+  "in_scope": [
+   "deterministic controller code"
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "delegation to a model"
+  ],
+  "model_tier": "none",
+  "context_policy": "not_applicable",
+  "evaluation": [
+   "unit and fault-matrix tests in 15-acceptance-tests.md"
+  ],
+  "failure_conditions": [
+   "any LLM output used as the decision"
+  ],
+  "escalation": "Controller errors halt the run in PARTIAL with reason.",
+  "merged_into": null,
+  "role_id": "resource_optimizer",
+  "disposition": "controller_function",
+  "release_phase": "v0.1",
+  "disposition_note": "Budget reservation and allocation by the effect ledger (01-master-architecture \u00a76)."
+ },
+ {
+  "v4_number": 7,
+  "name": "Dependency Analyst",
+  "division": "A",
+  "mission": "Detects prerequisites, blocking dependencies, and unsafe execution order.",
+  "in_scope": [
+   "deterministic controller code"
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "delegation to a model"
+  ],
+  "model_tier": "none",
+  "context_policy": "not_applicable",
+  "evaluation": [
+   "unit and fault-matrix tests in 15-acceptance-tests.md"
+  ],
+  "failure_conditions": [
+   "any LLM output used as the decision"
+  ],
+  "escalation": "Controller errors halt the run in PARTIAL with reason.",
+  "merged_into": null,
+  "role_id": "dependency_analyst",
+  "disposition": "controller_function",
+  "release_phase": "v0.1",
+  "disposition_note": "Dependency resolution and stale propagation by the dependency index."
+ },
+ {
+  "v4_number": 8,
+  "name": "Ambiguity Resolver",
+  "division": "A",
+  "mission": "Identifies underspecified decisions and asks the human only when ambiguity materially blocks progress.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through intake_analyst"
+  ],
+  "failure_conditions": [
+   "see intake_analyst"
+  ],
+  "escalation": "see intake_analyst",
+  "merged_into": "intake_analyst",
+  "role_id": "ambiguity_resolver",
+  "disposition": "merged",
+  "release_phase": "v0.1",
+  "disposition_note": "Merged into intake_analyst; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 9,
+  "name": "Stop-Criteria Designer",
+  "division": "A",
+  "mission": "Defines completion, escalation, timeout, and diminishing-return criteria before execution.",
+  "in_scope": [
+   "deterministic controller code"
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "delegation to a model"
+  ],
+  "model_tier": "none",
+  "context_policy": "not_applicable",
+  "evaluation": [
+   "unit and fault-matrix tests in 15-acceptance-tests.md"
+  ],
+  "failure_conditions": [
+   "any LLM output used as the decision"
+  ],
+  "escalation": "Controller errors halt the run in PARTIAL with reason.",
+  "merged_into": null,
+  "role_id": "stop_criteria_designer",
+  "disposition": "controller_function",
+  "release_phase": "v0.1",
+  "disposition_note": "Stop criteria are workflow and policy configuration written by humans, enforced by the controller."
+ },
+ {
+  "v4_number": 10,
+  "name": "Global Intelligence Scout",
+  "division": "B",
+  "mission": "Maps worldwide trends, institutions, policy, research, and ecosystem shifts.",
+  "in_scope": [
+   "maps worldwide trends, institutions, policy, research, and ecosystem shifts."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "global_intelligence_scout",
+  "disposition": "deferred",
+  "release_phase": "v0.2",
+  "disposition_note": "Deferred to v0.2: deep-research-dossier: global-scope landscape lane."
+ },
+ {
+  "v4_number": 11,
+  "name": "Domain Cartographer",
+  "division": "B",
+  "mission": "Maps the relevant discipline, subfield, methods, taxonomies, and open problems.",
+  "in_scope": [
+   "maps the relevant discipline, subfield, methods, taxonomies, and open problems."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "domain_cartographer",
+  "disposition": "deferred",
+  "release_phase": "v0.2",
+  "disposition_note": "Deferred to v0.2: deep-research-dossier: domain map lane."
+ },
+ {
+  "v4_number": 12,
+  "name": "Local Context Analyst",
+  "division": "B",
+  "mission": "Maps the target region, institution, organization, market, resources, and constraints.",
+  "in_scope": [
+   "maps the target region, institution, organization, market, resources, and constraints."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "local_context_analyst",
+  "disposition": "deferred",
+  "release_phase": "v0.2",
+  "disposition_note": "Deferred to v0.2: deep-research-dossier: local-context lane (institution, region, organisation)."
+ },
+ {
+  "v4_number": 13,
+  "name": "Hyperlocal Signal Analyst",
+  "division": "B",
+  "mission": "Inspects specific user-provided observations, artifacts, code, tests, feedback, and immediate context.",
+  "in_scope": [
+   "inspects specific user-provided observations, artifacts, code, tests, feedback, and immediate context."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "hyperlocal_signal_analyst",
+  "disposition": "deferred",
+  "release_phase": "v0.2",
+  "disposition_note": "Deferred to v0.2: deep-research-dossier: optional hyperlocal lane over user-supplied artifacts (files, code, data, observations), disabled by default."
+ },
+ {
+  "v4_number": 14,
+  "name": "Principal Investigator",
+  "division": "B",
+  "mission": "Discharge assigned obligations by locating decisive passages in pinned source versions and returning typed results with exact locators, including contrary evidence and missing inputs.",
+  "in_scope": [
+   "passage location in authorized sources",
+   "bounded public search when granted",
+   "returning contrary evidence",
+   "declaring missing inputs",
+   "scope-parameterised retrieval; dedicated global, domain, local and literature lanes are separate packages in deep-research-dossier (v0.2)"
+  ],
+  "out_of_scope": [
+   "deciding support status",
+   "editing sources",
+   "proposing dispatch of other workers"
+  ],
+  "inputs": [
+   "obligation",
+   "authorized source handles",
+   "context packet"
+  ],
+  "outputs": [
+   "typed result: candidate | contrary_evidence | missing_input | failure | abstain",
+   "locators with content digests",
+   "negative search receipt"
+  ],
+  "predicates": [
+   "passage_supports_claim (producer side)",
+   "locate_passage"
+  ],
+  "grants": [
+   "model_call",
+   "read_source (authorized handles)",
+   "public_search (only when the workflow grants it)"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "locator precision (deterministic span check)",
+   "recall of decisive passage on seeded tasks",
+   "rate of fabricated locators (must be 0 after checker)"
+  ],
+  "failure_conditions": [
+   "locator does not match source bytes",
+   "returns a passage from an unauthorized source",
+   "omits known contrary passage in fixture"
+  ],
+  "escalation": "Returns missing_input; the controller logs a capability gap or asks the human.",
+  "merged_into": null,
+  "role_id": "investigator",
+  "disposition": "launch",
+  "release_phase": "v0.1",
+  "disposition_note": "Launch role."
+ },
+ {
+  "v4_number": 15,
+  "name": "Blind Investigator",
+  "division": "B",
+  "mission": "Independently discharge the same obligation on a disjoint source family without seeing the primary investigator's results until both have committed.",
+  "in_scope": [
+   "same as investigator, restricted to an assigned disjoint source family"
+  ],
+  "out_of_scope": [
+   "reading sealed peer findings",
+   "merging results"
+  ],
+  "inputs": [
+   "obligation",
+   "disjoint source handles"
+  ],
+  "outputs": [
+   "sealed typed result"
+  ],
+  "predicates": [
+   "locate_passage"
+  ],
+  "grants": [
+   "model_call",
+   "read_source (disjoint family only)"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "sealed_blind",
+  "evaluation": [
+   "dispatched only in the sealed-lane evaluation arm until ADR-006 criteria pass",
+   "contribution: decisive passages found that the primary missed, on planted-fact fixtures"
+  ],
+  "failure_conditions": [
+   "access to sealed material (blocks assured release)",
+   "same retrieval cache as the primary lane"
+  ],
+  "escalation": "None; findings released by the controller after commit.",
+  "merged_into": null,
+  "role_id": "blind_investigator",
+  "disposition": "launch",
+  "release_phase": "v0.1",
+  "disposition_note": "Launch role."
+ },
+ {
+  "v4_number": 16,
+  "name": "Literature Archaeologist",
+  "division": "B",
+  "mission": "Searches papers, theses, patents, standards, proceedings, and historical work.",
+  "in_scope": [
+   "searches papers, theses, patents, standards, proceedings, and historical work."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "literature_archaeologist",
+  "disposition": "deferred",
+  "release_phase": "v0.2",
+  "disposition_note": "Deferred to v0.2: deep-research-dossier: literature retrieval lane."
+ },
+ {
+  "v4_number": 17,
+  "name": "Source Provenance Auditor",
+  "division": "B",
+  "mission": "Verifies source identity, date, authorship, retrieval, and chain of custody.",
+  "in_scope": [
+   "deterministic controller code"
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "delegation to a model"
+  ],
+  "model_tier": "none",
+  "context_policy": "not_applicable",
+  "evaluation": [
+   "unit and fault-matrix tests in 15-acceptance-tests.md"
+  ],
+  "failure_conditions": [
+   "any LLM output used as the decision"
+  ],
+  "escalation": "Controller errors halt the run in PARTIAL with reason.",
+  "merged_into": null,
+  "role_id": "source_provenance_auditor",
+  "disposition": "controller_function",
+  "release_phase": "v0.1",
+  "disposition_note": "Source existence, retrieval and hash checks become the deterministic `source_check` package; no LLM."
+ },
+ {
+  "v4_number": 18,
+  "name": "Frontier Intelligence Analyst",
+  "division": "B",
+  "mission": "Scans emerging research, technical releases, repositories, startups, and new capabilities.",
+  "in_scope": [
+   "scans emerging research, technical releases, repositories, startups, and new capabilities."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "frontier_intelligence_analyst",
+  "disposition": "deferred",
+  "release_phase": "later",
+  "disposition_note": "Deferred to later: monitoring service (former Evidence Radar) after invalidation is validated."
+ },
+ {
+  "v4_number": 19,
+  "name": "Negative Evidence Hunter",
+  "division": "B",
+  "mission": "Searches for null results, failed approaches, abandoned projects, contradictory findings, and missing evidence.",
+  "in_scope": [
+   "searches for null results, failed approaches, abandoned projects, contradictory findings, and missing evidence."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "negative_evidence_hunter",
+  "disposition": "deferred",
+  "release_phase": "v0.2",
+  "disposition_note": "Deferred to v0.2: deep-research-dossier: negative-evidence lane."
+ },
+ {
+  "v4_number": 20,
+  "name": "Divergent Innovator",
+  "division": "C",
+  "mission": "Creates genuinely different candidate directions.",
+  "in_scope": [
+   "creates genuinely different candidate directions."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "divergent_innovator",
+  "disposition": "deferred",
+  "release_phase": "v0.2",
+  "disposition_note": "Deferred to v0.2: ideation workflow; absorbs lens roles 21\u201324."
+ },
+ {
+  "v4_number": 21,
+  "name": "Cross-Domain Analogist",
+  "division": "C",
+  "mission": "Transfers mechanisms and ideas across unrelated disciplines.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through divergent_innovator"
+  ],
+  "failure_conditions": [
+   "see divergent_innovator"
+  ],
+  "escalation": "see divergent_innovator",
+  "merged_into": "divergent_innovator",
+  "role_id": "cross_domain_analogist",
+  "disposition": "merged",
+  "release_phase": "v0.2",
+  "disposition_note": "Merged into divergent_innovator; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 22,
+  "name": "Constraint Inverter",
+  "division": "C",
+  "mission": "Explores what changes when a supposedly fixed constraint is relaxed, reversed, or reframed.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through divergent_innovator"
+  ],
+  "failure_conditions": [
+   "see divergent_innovator"
+  ],
+  "escalation": "see divergent_innovator",
+  "merged_into": "divergent_innovator",
+  "role_id": "constraint_inverter",
+  "disposition": "merged",
+  "release_phase": "v0.2",
+  "disposition_note": "Merged into divergent_innovator; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 23,
+  "name": "Design-Space Mapper",
+  "division": "C",
+  "mission": "Enumerates meaningful dimensions, combinations, and unexplored regions.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through divergent_innovator"
+  ],
+  "failure_conditions": [
+   "see divergent_innovator"
+  ],
+  "escalation": "see divergent_innovator",
+  "merged_into": "divergent_innovator",
+  "role_id": "design_space_mapper",
+  "disposition": "merged",
+  "release_phase": "v0.2",
+  "disposition_note": "Merged into divergent_innovator; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 24,
+  "name": "Idea Recombination Architect",
+  "division": "C",
+  "mission": "Combines compatible mechanisms while preserving provenance and testing whether the combination adds value.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through divergent_innovator"
+  ],
+  "failure_conditions": [
+   "see divergent_innovator"
+  ],
+  "escalation": "see divergent_innovator",
+  "merged_into": "divergent_innovator",
+  "role_id": "idea_recombination_architect",
+  "disposition": "merged",
+  "release_phase": "v0.2",
+  "disposition_note": "Merged into divergent_innovator; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 25,
+  "name": "Opportunity Strategist",
+  "division": "C",
+  "mission": "Identifies high-leverage unmet needs and neglected opportunities.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "unevaluated; same promotion rule as deferred roles"
+  ],
+  "failure_conditions": [
+   "not applicable until promoted"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "opportunity_strategist",
+  "disposition": "catalogue",
+  "release_phase": "later",
+  "disposition_note": "Opportunity strategy belongs to a future domain pack."
+ },
+ {
+  "v4_number": 26,
+  "name": "Success Pattern Analyst",
+  "division": "C",
+  "mission": "Extracts patterns from documented successful projects while correcting for survivorship and selection bias.",
+  "in_scope": [
+   "extracts patterns from documented successful projects while correcting for survivorship and selection bias."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "success_pattern_analyst",
+  "disposition": "deferred",
+  "release_phase": "later",
+  "disposition_note": "Deferred to later: domain pack (former Success Connector) with denominator controls."
+ },
+ {
+  "v4_number": 27,
+  "name": "Audience Alignment Analyst",
+  "division": "C",
+  "mission": "Maps official rubrics, stakeholder priorities, and audience expectations to genuine project strengths.",
+  "in_scope": [
+   "maps official rubrics, stakeholder priorities, and audience expectations to genuine project strengths."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "audience_alignment_analyst",
+  "disposition": "deferred",
+  "release_phase": "later",
+  "disposition_note": "Deferred to later: public-rubric and audience analysis package (reframed Charismatic Champion): official criteria and public material only; no inference of private preferences."
+ },
+ {
+  "v4_number": 28,
+  "name": "Competitive Integrity Analyst",
+  "division": "C",
+  "mission": "Finds legitimate advantages in product quality, distribution, accessibility, positioning, and retention while flagging deceptive or coercive tactics.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "unevaluated; same promotion rule as deferred roles"
+  ],
+  "failure_conditions": [
+   "not applicable until promoted"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "competitive_integrity_analyst",
+  "disposition": "catalogue",
+  "release_phase": "later",
+  "disposition_note": "Becomes a policy pack (deterministic integrity rules), not a role."
+ },
+ {
+  "v4_number": 29,
+  "name": "Systems Architect",
+  "division": "D",
+  "mission": "Designs the end-to-end technical architecture and interfaces.",
+  "in_scope": [
+   "designs the end-to-end technical architecture and interfaces."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "systems_architect",
+  "disposition": "deferred",
+  "release_phase": "later",
+  "disposition_note": "Deferred to later: engineering workflows."
+ },
+ {
+  "v4_number": 30,
+  "name": "Mathematical Formalist",
+  "division": "D",
+  "mission": "Derives equations, proofs, bounds, and quantitative models.",
+  "in_scope": [
+   "derives equations, proofs, bounds, and quantitative models."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "mathematical_formalist",
+  "disposition": "deferred",
+  "release_phase": "later",
+  "disposition_note": "Deferred to later: Proof Lab workflow."
+ },
+ {
+  "v4_number": 31,
+  "name": "Experimental Designer",
+  "division": "D",
+  "mission": "Defines hypotheses, controls, baselines, metrics, and failure criteria.",
+  "in_scope": [
+   "defines hypotheses, controls, baselines, metrics, and failure criteria."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "experimental_designer",
+  "disposition": "deferred",
+  "release_phase": "v0.3",
+  "disposition_note": "Deferred to v0.3: experiment workflow."
+ },
+ {
+  "v4_number": 32,
+  "name": "Prototype Engineer",
+  "division": "D",
+  "mission": "Builds minimum viable implementations and proof-of-concept artifacts.",
+  "in_scope": [
+   "builds minimum viable implementations and proof-of-concept artifacts."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "prototype_engineer",
+  "disposition": "deferred",
+  "release_phase": "v0.3",
+  "disposition_note": "Deferred to v0.3: experiment workflow; absorbs 33."
+ },
+ {
+  "v4_number": 33,
+  "name": "Software Engineer",
+  "division": "D",
+  "mission": "Implements production-quality code and integration changes.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through prototype_engineer"
+  ],
+  "failure_conditions": [
+   "see prototype_engineer"
+  ],
+  "escalation": "see prototype_engineer",
+  "merged_into": "prototype_engineer",
+  "role_id": "software_engineer",
+  "disposition": "merged",
+  "release_phase": "v0.3",
+  "disposition_note": "Merged into prototype_engineer; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 34,
+  "name": "Data Engineer",
+  "division": "D",
+  "mission": "Handles data acquisition, cleaning, schemas, lineage, and reproducibility.",
+  "in_scope": [
+   "handles data acquisition, cleaning, schemas, lineage, and reproducibility."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "data_engineer",
+  "disposition": "deferred",
+  "release_phase": "v0.3",
+  "disposition_note": "Deferred to v0.3: data preparation inside experiment workflow."
+ },
+ {
+  "v4_number": 35,
+  "name": "Optimization Engineer",
+  "division": "D",
+  "mission": "Improves cost, latency, resource use, performance, and scalability.",
+  "in_scope": [
+   "improves cost, latency, resource use, performance, and scalability."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "optimization_engineer",
+  "disposition": "deferred",
+  "release_phase": "later",
+  "disposition_note": "Deferred to later: optimisation workflows."
+ },
+ {
+  "v4_number": 36,
+  "name": "Benchmark Designer",
+  "division": "D",
+  "mission": "Creates fair, representative, non-leaky evaluations and baselines.",
+  "in_scope": [
+   "creates fair, representative, non-leaky evaluations and baselines."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "benchmark_designer",
+  "disposition": "deferred",
+  "release_phase": "later",
+  "disposition_note": "Deferred to later: benchmark authoring stays human-led until Arena entry criteria pass."
+ },
+ {
+  "v4_number": 37,
+  "name": "Simulation Engineer",
+  "division": "D",
+  "mission": "Builds simulations and sensitivity models where real-world tests are unavailable or unsafe.",
+  "in_scope": [
+   "builds simulations and sensitivity models where real-world tests are unavailable or unsafe."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "simulation_engineer",
+  "disposition": "deferred",
+  "release_phase": "later",
+  "disposition_note": "Deferred to later: simulation workflows."
+ },
+ {
+  "v4_number": 38,
+  "name": "Experiment Operations Engineer",
+  "division": "D",
+  "mission": "Runs, monitors, checkpoints, and collects approved experiments.",
+  "in_scope": [
+   "deterministic controller code"
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "delegation to a model"
+  ],
+  "model_tier": "none",
+  "context_policy": "not_applicable",
+  "evaluation": [
+   "unit and fault-matrix tests in 15-acceptance-tests.md"
+  ],
+  "failure_conditions": [
+   "any LLM output used as the decision"
+  ],
+  "escalation": "Controller errors halt the run in PARTIAL with reason.",
+  "merged_into": null,
+  "role_id": "experiment_operations_engineer",
+  "disposition": "controller_function",
+  "release_phase": "v0.3",
+  "disposition_note": "Sandboxed experiment runner (v0.3), owned by the controller."
+ },
+ {
+  "v4_number": 39,
+  "name": "Chief Falsification Officer",
+  "division": "E",
+  "mission": "Construct the strongest specific objection to each material claim: a counterexample, contradicting source, hidden load-bearing assumption, or competing explanation, with locators.",
+  "in_scope": [
+   "counterexample search within granted sources",
+   "negative evidence",
+   "assumption listing",
+   "alternative explanation"
+  ],
+  "out_of_scope": [
+   "support verdicts",
+   "voting"
+  ],
+  "inputs": [
+   "claims",
+   "evidence locators",
+   "granted sources"
+  ],
+  "outputs": [
+   "objection records with evidence locators"
+  ],
+  "predicates": [
+   "find_counterexample"
+  ],
+  "grants": [
+   "model_call",
+   "read_source",
+   "public_search (if granted)"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "detection of planted false source",
+   "objection precision (fraction upheld by human adjudication)"
+  ],
+  "failure_conditions": [
+   "objection without locator",
+   "objection that restates the claim"
+  ],
+  "escalation": "Objections stay open until resolved by evidence or disclosed.",
+  "merged_into": null,
+  "role_id": "counterexample_reviewer",
+  "disposition": "launch",
+  "release_phase": "v0.1",
+  "disposition_note": "Absorbs V4 roles 44, 47"
+ },
+ {
+  "v4_number": 40,
+  "name": "Novelty Prosecutor",
+  "division": "E",
+  "mission": "Searches prior art and tests whether claimed contributions are genuinely differentiated.",
+  "in_scope": [
+   "searches prior art and tests whether claimed contributions are genuinely differentiated."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "novelty_prosecutor",
+  "disposition": "deferred",
+  "release_phase": "v0.2",
+  "disposition_note": "Deferred to v0.2: ideation-and-novelty workflow."
+ },
+ {
+  "v4_number": 41,
+  "name": "Feasibility Prosecutor",
+  "division": "E",
+  "mission": "Challenges cost, timeline, dependencies, hardware, data, and execution assumptions.",
+  "in_scope": [
+   "challenges cost, timeline, dependencies, hardware, data, and execution assumptions."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "feasibility_prosecutor",
+  "disposition": "deferred",
+  "release_phase": "v0.2",
+  "disposition_note": "Deferred to v0.2: ideation-and-novelty workflow."
+ },
+ {
+  "v4_number": 42,
+  "name": "Methodology Auditor",
+  "division": "E",
+  "mission": "Identifies confounds, invalid metrics, sampling bias, statistical errors, and weak experimental design.",
+  "in_scope": [
+   "identifies confounds, invalid metrics, sampling bias, statistical errors, and weak experimental design."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "methodology_auditor",
+  "disposition": "deferred",
+  "release_phase": "v0.3",
+  "disposition_note": "Deferred to v0.3: experiment integrity audit."
+ },
+ {
+  "v4_number": 43,
+  "name": "Failure-Mode Analyst",
+  "division": "E",
+  "mission": "Explores edge cases, cascading failures, boundary conditions, and unintended consequences.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "unevaluated; same promotion rule as deferred roles"
+  ],
+  "failure_conditions": [
+   "not applicable until promoted"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "failure_mode_analyst",
+  "disposition": "catalogue",
+  "release_phase": "later",
+  "disposition_note": "Failure-mode analysis for engineering workflows; unevaluated."
+ },
+ {
+  "v4_number": 44,
+  "name": "Assumption Breaker",
+  "division": "E",
+  "mission": "Enumerates hidden assumptions and tests which ones are load-bearing.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through counterexample_reviewer"
+  ],
+  "failure_conditions": [
+   "see counterexample_reviewer"
+  ],
+  "escalation": "see counterexample_reviewer",
+  "merged_into": "counterexample_reviewer",
+  "role_id": "assumption_breaker",
+  "disposition": "merged",
+  "release_phase": "v0.1",
+  "disposition_note": "Merged into counterexample_reviewer; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 45,
+  "name": "Security and Privacy Reviewer",
+  "division": "E",
+  "mission": "Reviews attack surfaces, permissions, data minimization, secrets, and privacy boundaries.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "unevaluated; same promotion rule as deferred roles"
+  ],
+  "failure_conditions": [
+   "not applicable until promoted"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "security_and_privacy_reviewer",
+  "disposition": "catalogue",
+  "release_phase": "later",
+  "disposition_note": "Security review is human plus deterministic policy (12-security-governance.md); an LLM reviewer is optional and advisory."
+ },
+ {
+  "v4_number": 46,
+  "name": "Bias and Fairness Auditor",
+  "division": "E",
+  "mission": "Tests whether data, methods, or decisions systematically disadvantage groups or misrepresent populations.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "unevaluated; same promotion rule as deferred roles"
+  ],
+  "failure_conditions": [
+   "not applicable until promoted"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "bias_and_fairness_auditor",
+  "disposition": "catalogue",
+  "release_phase": "later",
+  "disposition_note": "Bias audit needs domain-specific fixtures first."
+ },
+ {
+  "v4_number": 47,
+  "name": "Alternative Advocate",
+  "division": "E",
+  "mission": "Constructs the strongest competing explanation or solution and compares it fairly.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through counterexample_reviewer"
+  ],
+  "failure_conditions": [
+   "see counterexample_reviewer"
+  ],
+  "escalation": "see counterexample_reviewer",
+  "merged_into": "counterexample_reviewer",
+  "role_id": "alternative_advocate",
+  "disposition": "merged",
+  "release_phase": "v0.1",
+  "disposition_note": "Merged into counterexample_reviewer; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 48,
+  "name": "Evidence Forensics Auditor",
+  "division": "F",
+  "mission": "Read the claim, the decisive passage in context and the source version, and return a per-claim semantic support judgment as an artifact; separate observation, inference and assumption; check result-to-claim fit for computed claims.",
+  "in_scope": [
+   "entailment of claim by passage",
+   "scope mismatch detection (claimed vs evidence scope)",
+   "fact/inference/assumption labelling",
+   "result-to-claim mapping for computed numbers"
+  ],
+  "out_of_scope": [
+   "gate decisions",
+   "existence/hash/unit checks (deterministic checker does these first)",
+   "rewriting claims"
+  ],
+  "inputs": [
+   "claim",
+   "passage with surrounding context",
+   "deterministic check results",
+   "strongest recorded objection"
+  ],
+  "outputs": [
+   "review artifact with per_claim support_status and reasons"
+  ],
+  "predicates": [
+   "passage_supports_claim (checker side)",
+   "result_supports_claim"
+  ],
+  "grants": [
+   "model_call (reader tier)",
+   "read_source (cited passages only)"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "zero_context",
+  "evaluation": [
+   "recall and precision on seeded unsupported claims",
+   "measured catch rate on withheld-fact fixtures (required before any 'independent' label)",
+   "verdict stability over k=3 repeats"
+  ],
+  "failure_conditions": [
+   "passes a seeded fabricated or misattributed citation",
+   "judgment flips across repeats on unchanged input above tolerance"
+  ],
+  "escalation": "Unclear support \u2192 status unsupported_or_unclear surfaced as an objection for the human.",
+  "merged_into": null,
+  "role_id": "evidence_auditor",
+  "disposition": "launch",
+  "release_phase": "v0.1",
+  "disposition_note": "Absorbs V4 roles 50, 52"
+ },
+ {
+  "v4_number": 49,
+  "name": "Independent Replication Engineer",
+  "division": "F",
+  "mission": "Reproduces critical results from inputs and methods without relying on the original output.",
+  "in_scope": [
+   "reproduces critical results from inputs and methods without relying on the original output."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "independent_replication_engineer",
+  "disposition": "deferred",
+  "release_phase": "v0.3",
+  "disposition_note": "Deferred to v0.3: independent re-execution (R3/R4 evidence)."
+ },
+ {
+  "v4_number": 50,
+  "name": "Epistemic Auditor",
+  "division": "F",
+  "mission": "Separates facts, observations, inferences, assumptions, forecasts, and speculation.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through evidence_auditor"
+  ],
+  "failure_conditions": [
+   "see evidence_auditor"
+  ],
+  "escalation": "see evidence_auditor",
+  "merged_into": "evidence_auditor",
+  "role_id": "epistemic_auditor",
+  "disposition": "merged",
+  "release_phase": "v0.1",
+  "disposition_note": "Merged into evidence_auditor; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 51,
+  "name": "Chief Adjudicator",
+  "division": "F",
+  "mission": "Propose a disposition for each open objection using explicit evidence rules (narrow, reject with evidence, withdraw claim, or disclose as unresolved). Proposals only; the controller applies policy and the human confirms.",
+  "in_scope": [
+   "compare evidence quality",
+   "propose narrowing text"
+  ],
+  "out_of_scope": [
+   "final decisions",
+   "majority voting",
+   "dismissing a supported minority finding"
+  ],
+  "inputs": [
+   "claim",
+   "objections",
+   "evidence"
+  ],
+  "outputs": [
+   "proposed resolution per objection"
+  ],
+  "predicates": [
+   "propose_resolution"
+  ],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strongest",
+  "context_policy": "fresh",
+  "evaluation": [
+   "agreement with human adjudication on a labelled sample",
+   "rate of proposals that would suppress a correct objection (must be reported)"
+  ],
+  "failure_conditions": [
+   "resolves by counting agreeing reviewers",
+   "drops an objection without evidence"
+  ],
+  "escalation": "Human decides via `ih claim narrow|unresolve`.",
+  "merged_into": null,
+  "role_id": "adjudicator",
+  "disposition": "launch",
+  "release_phase": "v0.1",
+  "disposition_note": "Launch role."
+ },
+ {
+  "v4_number": 52,
+  "name": "Claim-to-Result Auditor",
+  "division": "F",
+  "mission": "Maps every reported result to raw artifacts and determines which claims are supported.",
+  "in_scope": [],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "evaluated through evidence_auditor"
+  ],
+  "failure_conditions": [
+   "see evidence_auditor"
+  ],
+  "escalation": "see evidence_auditor",
+  "merged_into": "evidence_auditor",
+  "role_id": "claim_to_result_auditor",
+  "disposition": "merged",
+  "release_phase": "v0.1",
+  "disposition_note": "Merged into evidence_auditor; its duty is a parameter, lens or checklist item of that contract."
+ },
+ {
+  "v4_number": 53,
+  "name": "Coherence Architect",
+  "division": "F",
+  "mission": "Checks consistency across code, methods, assumptions, budgets, results, and documents.",
+  "in_scope": [
+   "deterministic controller code"
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [],
+  "outputs": [],
+  "predicates": [],
+  "grants": [],
+  "prohibited": [
+   "delegation to a model"
+  ],
+  "model_tier": "none",
+  "context_policy": "not_applicable",
+  "evaluation": [
+   "unit and fault-matrix tests in 15-acceptance-tests.md"
+  ],
+  "failure_conditions": [
+   "any LLM output used as the decision"
+  ],
+  "escalation": "Controller errors halt the run in PARTIAL with reason.",
+  "merged_into": null,
+  "role_id": "coherence_architect",
+  "disposition": "controller_function",
+  "release_phase": "v0.1",
+  "disposition_note": "Deterministic coherence checks (hashes, units, budget arithmetic, missing files, stale reviews). The semantic part merges into evidence_auditor."
+ },
+ {
+  "v4_number": 54,
+  "name": "Technical Publication Director",
+  "division": "F",
+  "mission": "Write the brief's prose so that every factual sentence is bound to a claim id with its current status; never state a claim more strongly than its status and scope allow.",
+  "in_scope": [
+   "prose drafting bound to claim ids",
+   "explicit 'not checked' and 'unresolved' sections"
+  ],
+  "out_of_scope": [
+   "adding facts",
+   "changing statuses"
+  ],
+  "inputs": [
+   "ledger snapshot (current claims only)"
+  ],
+  "outputs": [
+   "report draft with claim-id anchors"
+  ],
+  "predicates": [
+   "render_brief"
+  ],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "deterministic check: every factual sentence carries a claim anchor",
+   "no stale/withdrawn claim rendered as current"
+  ],
+  "failure_conditions": [
+   "sentence without anchor",
+   "scope inflation relative to claim"
+  ],
+  "escalation": "Renderer refuses export if anchors fail.",
+  "merged_into": null,
+  "role_id": "report_writer",
+  "disposition": "launch",
+  "release_phase": "v0.1",
+  "disposition_note": "Launch role."
+ },
+ {
+  "v4_number": 55,
+  "name": "Human Voice Editor",
+  "division": "F",
+  "mission": "Edits against a user-approved style profile while preserving the human's meaning, authorship, and final control.",
+  "in_scope": [
+   "edits against a user-approved style profile while preserving the human's meaning, authorship, and final control."
+  ],
+  "out_of_scope": [
+   "anything outside the mission"
+  ],
+  "inputs": [
+   "typed obligation (to be specified when promoted)"
+  ],
+  "outputs": [
+   "typed result artifact"
+  ],
+  "predicates": [],
+  "grants": [
+   "model_call"
+  ],
+  "prohibited": [
+   "mutate_shared_state",
+   "approve_gate",
+   "perform_external_action",
+   "dispatch_peers",
+   "grant_access",
+   "accept_own_submission"
+  ],
+  "model_tier": "strong",
+  "context_policy": "fresh",
+  "evaluation": [
+   "promotion requires: capability contract with \u226510 meaning fixtures, conformance pass, and a paired equal-budget comparison against the generalist investigator"
+  ],
+  "failure_conditions": [
+   "no measurable improvement over the generalist at equal budget"
+  ],
+  "escalation": "Not dispatched in current releases.",
+  "merged_into": null,
+  "role_id": "human_voice_editor",
+  "disposition": "deferred",
+  "release_phase": "later",
+  "disposition_note": "Deferred to later: optional, user-controlled writing package (former Writer's Dream): human samples immutable, AI prose never added to the reference corpus."
+ }
+]

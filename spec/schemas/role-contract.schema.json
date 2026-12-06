@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/role-contract.schema.json",
+  "title": "Role contract (founding-library entry)",
+  "description": "Docs: 03-role-registry.md, roles/*.md. A role is a contract over capability predicates, not a persona.",
+  "type": "object",
+  "properties": {
+    "role_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "v4_number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 55
+    },
+    "name": {
+      "type": "string"
+    },
+    "division": {
+      "enum": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ]
+    },
+    "disposition": {
+      "enum": [
+        "launch",
+        "controller_function",
+        "merged",
+        "catalogue",
+        "deferred",
+        "removed"
+      ]
+    },
+    "disposition_note": {
+      "type": "string"
+    },
+    "merged_into": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mission": {
+      "type": "string"
+    },
+    "in_scope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "out_of_scope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "predicates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "grants": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "prohibited": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "model_tier": {
+      "enum": [
+        "none",
+        "fast",
+        "strong",
+        "strongest"
+      ]
+    },
+    "context_policy": {
+      "enum": [
+        "not_applicable",
+        "fresh",
+        "sealed_blind",
+        "continuing",
+        "zero_context"
+      ]
+    },
+    "evaluation": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "failure_conditions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "escalation": {
+      "type": "string"
+    },
+    "release_phase": {
+      "enum": [
+        "v0.1",
+        "v0.2",
+        "v0.3",
+        "later",
+        "never"
+      ]
+    }
+  },
+  "required": [
+    "role_id",
+    "v4_number",
+    "name",
+    "division",
+    "disposition",
+    "mission",
+    "in_scope",
+    "out_of_scope",
+    "inputs",
+    "outputs",
+    "grants",
+    "prohibited",
+    "model_tier",
+    "context_policy",
+    "evaluation",
+    "failure_conditions",
+    "escalation",
+    "release_phase"
+  ],
+  "additionalProperties": false
+}

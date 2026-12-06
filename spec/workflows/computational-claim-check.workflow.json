@@ -1,0 +1,125 @@
+{
+ "schema_version": "0.1",
+ "workflow_id": "agentigence/computational-claim-check",
+ "version": "0.3.0-draft",
+ "inputs": [
+  {
+   "name": "claim",
+   "schema": "computational-claim.v1",
+   "required": true,
+   "required_by_nodes": [],
+   "on_missing": "refuse_run"
+  },
+  {
+   "name": "bundle",
+   "schema": "input-snapshot.v1",
+   "required": true,
+   "required_by_nodes": [],
+   "on_missing": "refuse_run"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "seal_contract",
+   "kind": "deterministic",
+   "inputs": [
+    "input:claim",
+    "input:bundle"
+   ],
+   "budget": {
+    "max_cost_usd": 0,
+    "max_wall_seconds": 60
+   },
+   "on_failure": "fail_run"
+  },
+  {
+   "id": "clean_replay",
+   "kind": "deterministic",
+   "inputs": [
+    "seal_contract"
+   ],
+   "budget": {
+    "max_cost_usd": 0,
+    "max_wall_seconds": 900
+   },
+   "on_failure": "fail_run"
+  },
+  {
+   "id": "compare_tolerance",
+   "kind": "deterministic",
+   "inputs": [
+    "clean_replay"
+   ],
+   "budget": {
+    "max_cost_usd": 0,
+    "max_wall_seconds": 60
+   },
+   "on_failure": "fail_run"
+  },
+  {
+   "id": "integrity_audit",
+   "kind": "obligation",
+   "inputs": [
+    "clean_replay"
+   ],
+   "budget": {
+    "max_cost_usd": 0.6,
+    "max_wall_seconds": 900
+   },
+   "on_failure": "mark_partial",
+   "predicate": "audit_experiment_integrity",
+   "role_id": "methodology_auditor",
+   "context_policy": "zero_context"
+  },
+  {
+   "id": "result_to_claim",
+   "kind": "obligation",
+   "inputs": [
+    "compare_tolerance",
+    "integrity_audit"
+   ],
+   "budget": {
+    "max_cost_usd": 0.4,
+    "max_wall_seconds": 600
+   },
+   "on_failure": "mark_partial",
+   "predicate": "result_supports_claim",
+   "role_id": "evidence_auditor",
+   "context_policy": "zero_context"
+  },
+  {
+   "id": "render",
+   "kind": "deterministic",
+   "inputs": [
+    "result_to_claim"
+   ],
+   "budget": {
+    "max_cost_usd": 0,
+    "max_wall_seconds": 60
+   },
+   "on_failure": "fail_run"
+  }
+ ],
+ "gates": [
+  {
+   "id": "replay_gate",
+   "after": [
+    "compare_tolerance"
+   ],
+   "policy": "replay.v1",
+   "blocking_verdicts": [
+    "FAIL",
+    "ERROR"
+   ]
+  }
+ ],
+ "outputs": [
+  "render"
+ ],
+ "run_budget": {
+  "max_cost_usd": 3.0,
+  "max_wall_seconds": 1800,
+  "reserved_verification_fraction": 0.5
+ },
+ "completion": "COMPLETED when the replay ran in a clean CPU container and the observed statistic is reported against the sealed tolerance, with every attempt recorded."
+}

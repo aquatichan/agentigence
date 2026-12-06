@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/package-manifest.schema.json",
+  "title": "Package manifest (agentigence.yaml, as JSON)",
+  "description": "Docs: 10-package-development.md \u00a72. A manifest is a declaration, never a security boundary.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "package": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/package_id"
+        },
+        "type": {
+          "enum": [
+            "role",
+            "checker",
+            "tool_adapter",
+            "evaluator",
+            "task_pack",
+            "workflow",
+            "policy",
+            "provider_adapter"
+          ]
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/semver"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        },
+        "maintainers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "license",
+        "maintainers"
+      ],
+      "additionalProperties": false
+    },
+    "lineage": {
+      "type": "object",
+      "properties": {
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/package_ref"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "change_summary": {
+          "type": "string"
+        },
+        "changed_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "inherits_results": {
+          "const": false,
+          "description": "Variants never inherit evaluation results."
+        }
+      },
+      "required": [
+        "parent",
+        "inherits_results"
+      ],
+      "additionalProperties": false
+    },
+    "provides": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "path to a capability-contract file"
+      }
+    },
+    "execution": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "declarative_prompt",
+            "deterministic_python",
+            "subprocess",
+            "wasm"
+          ]
+        },
+        "entry": {
+          "type": "string"
+        },
+        "trusted_first_party": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "entry",
+        "trusted_first_party"
+      ],
+      "additionalProperties": false
+    },
+    "model_requirements": {
+      "type": "object",
+      "properties": {
+        "required_features": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "structured_output",
+              "tool_use",
+              "long_context",
+              "vision"
+            ]
+          }
+        },
+        "tested_models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "required_features"
+      ],
+      "additionalProperties": false
+    },
+    "requested_grants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "effect": {
+            "enum": [
+              "model_call",
+              "read_source",
+              "public_search",
+              "write_artifact",
+              "execute_sandboxed",
+              "network_egress"
+            ]
+          },
+          "audience": {
+            "type": "string"
+          },
+          "max_cost_usd_per_attempt": {
+            "$ref": "common.schema.json#/$defs/money_usd"
+          }
+        },
+        "required": [
+          "effect",
+          "audience"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "resources": {
+      "type": "object",
+      "properties": {
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "max_turns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_output_bytes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "timeout_seconds"
+      ],
+      "additionalProperties": false
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/package_ref"
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "properties": {
+        "conformance_fixtures": {
+          "type": "string"
+        },
+        "known_failures": {
+          "type": "string"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "paths to eval-result files produced for THIS digest"
+          }
+        }
+      },
+      "required": [
+        "conformance_fixtures"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "package",
+    "lineage",
+    "provides",
+    "execution",
+    "requested_grants",
+    "resources",
+    "evaluation"
+  ],
+  "additionalProperties": false
+}

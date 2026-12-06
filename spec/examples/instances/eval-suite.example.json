@@ -1,0 +1,67 @@
+{
+ "suite_id": "agentigence/claim-support-seeded",
+ "version": "0.1.0",
+ "frozen_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+ "preregistration_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+ "split": {
+  "development": "dev/",
+  "holdout": "holdout/",
+  "grouping_key": "source_family"
+ },
+ "task_count": {
+  "development": 20,
+  "holdout": 40
+ },
+ "scorer": {
+  "kind": "deterministic",
+  "package": {
+   "id": "agentigence/seeded-claim-scorer",
+   "version": "0.1.0",
+   "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "answer_key_custodian": "benchmark-maintainer"
+ },
+ "primary_endpoint": "recall of seeded unsupported claims at precision >= 0.8, clustered by source family",
+ "secondary_endpoints": [
+  "acceptable brief rate",
+  "share of claims >= R3 judged correct",
+  "cost per correct claim",
+  "p95 latency"
+ ],
+ "arms": [
+  {
+   "arm_id": "single_prompt",
+   "workflow": {
+    "id": "agentigence/single-prompt-baseline",
+    "version": "0.1.0",
+    "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "description": "one prompt, draft and sources"
+  },
+  {
+   "arm_id": "single_agent_tools",
+   "workflow": {
+    "id": "agentigence/single-agent-tools",
+    "version": "0.1.0",
+    "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "description": "one tool-using agent with deterministic checks"
+  },
+  {
+   "arm_id": "claim_support_brief",
+   "workflow": {
+    "id": "agentigence/claim-support-brief",
+    "version": "0.1.0",
+    "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "description": "fixed workflow"
+  }
+ ],
+ "budget_per_task": {
+  "max_cost_usd": 0.5,
+  "max_wall_seconds": 600
+ },
+ "repeats": 3,
+ "decision_rule": "advance if claim_support_brief recall exceeds single_prompt by >=15 points with non-overlapping family-clustered 95% intervals at <=2x cost; else publish negative result",
+ "inspect_export": "inspect/"
+}

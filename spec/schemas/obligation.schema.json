@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentigence.dev/schemas/v0/obligation.schema.json",
+  "title": "Obligation (typed unit of required evidence/work)",
+  "type": "object",
+  "properties": {
+    "obligation_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "predicate": {
+      "type": "string"
+    },
+    "parameters": {
+      "type": "object"
+    },
+    "scope": {
+      "$ref": "common.schema.json#/$defs/scope"
+    },
+    "acceptance_policy": {
+      "type": "string"
+    },
+    "freshness": {
+      "type": "object",
+      "properties": {
+        "max_age_days": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "requires_live_check": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "max_age_days",
+        "requires_live_check"
+      ],
+      "additionalProperties": false
+    },
+    "origin": {
+      "enum": [
+        "workflow_root",
+        "workflow_node",
+        "proposed_by_producer",
+        "human"
+      ]
+    },
+    "status": {
+      "enum": [
+        "open",
+        "leased",
+        "discharged",
+        "unmet",
+        "capability_gap",
+        "blocked",
+        "proposed_pending_approval",
+        "rejected"
+      ]
+    },
+    "proposed_by_attempt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "flow_label": {
+      "$ref": "common.schema.json#/$defs/flow_label"
+    }
+  },
+  "required": [
+    "obligation_id",
+    "run_id",
+    "predicate",
+    "parameters",
+    "scope",
+    "acceptance_policy",
+    "origin",
+    "status",
+    "flow_label"
+  ],
+  "additionalProperties": false
+}

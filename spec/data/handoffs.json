@@ -1,0 +1,101 @@
+[
+ {
+  "id": "H01",
+  "title": "Repository skeleton, typed models, offline CI",
+  "deps": []
+ },
+ {
+  "id": "H02",
+  "title": "Event store and run database",
+  "deps": [
+   "H01"
+  ]
+ },
+ {
+  "id": "H03",
+  "title": "Seeded task pack v0.1 and Inspect export",
+  "deps": [
+   "H01"
+  ]
+ },
+ {
+  "id": "H03b",
+  "title": "LangGraph comparison spike (optional, time-boxed 2 days)",
+  "deps": [
+   "H02"
+  ]
+ },
+ {
+  "id": "H04",
+  "title": "Controller: compile, state machines, leases, scheduler",
+  "deps": [
+   "H02"
+  ]
+ },
+ {
+  "id": "H05",
+  "title": "Broker, effect ledger, grants, flow labels, mock receivers",
+  "deps": [
+   "H04"
+  ]
+ },
+ {
+  "id": "H06",
+  "title": "Claim ledger, deterministic checkers, R-levels, gate engine",
+  "deps": [
+   "H04"
+  ]
+ },
+ {
+  "id": "H07",
+  "title": "Provider adapters and routing",
+  "deps": [
+   "H05"
+  ]
+ },
+ {
+  "id": "H08",
+  "title": "Launch role packages and claim-support-brief end to end",
+  "deps": [
+   "H06",
+   "H07"
+  ]
+ },
+ {
+  "id": "H09",
+  "title": "Dependency index, change & invalidation, correction CLI",
+  "deps": [
+   "H08"
+  ]
+ },
+ {
+  "id": "H10",
+  "title": "Renderer, exporter and offline bundle verification",
+  "deps": [
+   "H08"
+  ]
+ },
+ {
+  "id": "H11",
+  "title": "Evaluation runner and first experiments (E1 dev, E2, E3)",
+  "deps": [
+   "H03",
+   "H09",
+   "H10"
+  ]
+ },
+ {
+  "id": "H13",
+  "title": "Deep-research dossier workflow (v0.2, first research product)",
+  "deps": [
+   "H11"
+  ]
+ },
+ {
+  "id": "H12",
+  "title": "Outside-author swap kit (v0.2)",
+  "deps": [
+   "H11"
+  ]
+ }
+]
