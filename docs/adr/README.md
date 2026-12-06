@@ -13,3 +13,5 @@ ADR-001 to ADR-014 live in `spec/docs/16-adrs.md`. This folder continues the num
 | [021](ADR-021-external-review-outcome.md) | Keep configuration D; gate handoffs on the external review's required fixes (G1–G5) | Accepted 2026-12-06 |
 | [022](ADR-022-spec-corrections-external-review.md) | Spec corrections: change severity, impossible power-table cell, 4xx wording | Accepted 2026-12-06 |
 | [023](ADR-023-effect-recovery-table.md) | Effect recovery and commit rules: identity epochs, reservation on retry, crash table K1–K8, UNRESOLVABLE → NEEDS_APPROVAL (gate G1) | Accepted 2026-12-06; amends 015, 016 |
+| [024](ADR-024-assurance-predicates-r0-r2.md) | Assurance predicates R0–R2 by required records; R2 reconciled with docs/07; revocation table (gate G3, H06 part) | Proposed 2026-12-06 |
+| [025](ADR-025-gates-export-scope.md) | Gate aggregation, gates on the export path, PARTIAL rendering, computable scope order (gate G2, H06 part) | Proposed 2026-12-06 |

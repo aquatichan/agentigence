@@ -38,13 +38,13 @@ flowchart LR
 
 The external cross-family review (2026-12-06) found no FATAL point. It required five areas to be specified before the components that depend on them are built. A handoff does not start coding until its gates are written as an ADR or spec section with named tests. Details: `reviews/2026-12-06-cross-family-triage.md`.
 
-| Gate | What must be specified | Blocks |
-|---|---|---|
-| G1 | Effect recovery table for every crash state, reservation reuse, UNRESOLVABLE consequences, revision fencing | H05 |
-| G2 | Gate → export dependency, PARTIAL rendering, scope comparison, atomic invalidation, gap-claim freshness | H06, H07b, H09, H10-slim |
-| G3 | R0–R2 predicates with conformance fixtures, reviewer evidence packet, export classes, debug logging | H06, H08, H10-slim |
-| G4 | Benchmark pre-registration: E1 rule, abstentions, paired clustered contrasts, E3/E5/E8 fixes | H03 freeze, H11 |
-| G5 | Brief roles and bindings, H13-lite minimum dependencies, the claims each milestone licenses | H08, H13-lite |
+| Gate | What must be specified | Blocks | Status |
+|---|---|---|---|
+| G1 | Effect recovery table for every crash state, reservation reuse, UNRESOLVABLE consequences, revision fencing | H05 | Met: ADR-023 |
+| G2 | Gate → export dependency, PARTIAL rendering, scope comparison, atomic invalidation, gap-claim freshness | H06, H07b, H09, H10-slim | H06 part met: ADR-025. Invalidation (H09) and freshness (H07b) open |
+| G3 | R0–R2 predicates with conformance fixtures, reviewer evidence packet, export classes, debug logging | H06, H08, H10-slim | H06 part met: ADR-024. Reviewer packet (H08), export classes and logging (H10-slim) open |
+| G4 | Benchmark pre-registration: E1 rule, abstentions, paired clustered contrasts, E3/E5/E8 fixes | H03 freeze, H11 | Open; needs owner sign-off |
+| G5 | Brief roles and bindings, H13-lite minimum dependencies, the claims each milestone licenses | H08, H13-lite | Milestone table done; roles and bindings open (H08) |
 
 ## Milestones
 

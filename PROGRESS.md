@@ -15,7 +15,8 @@ Last updated: 2026-12-06.
 | H04 Controller | Done, reviewed | [report](docs/handoffs/H04-report.md), [review](docs/reviews/2026-12-06-H04-review.md) | 11 findings fixed with regression tests; review was same-family |
 | G1 effect-recovery spec | Done | [ADR-023](docs/adr/ADR-023-effect-recovery-table.md) | Crash table K1–K8, identity epochs, UNRESOLVABLE → NEEDS_APPROVAL |
 | H05-slim Broker | Done, reviewed | [report](docs/handoffs/H05-report.md), [review](docs/reviews/2026-12-06-H05-review.md) | Fault subset K1–K6 + timeout + branch/join; every kept broker rule shown load-bearing |
-| H06 Ledger, checks, gates (R0–R2) | Not started | | Gated by G2 (export, scope) and G3 (R0–R2 predicates) |
+| G2/G3 H06 parts | Specified | [ADR-024](docs/adr/ADR-024-assurance-predicates-r0-r2.md), [ADR-025](docs/adr/ADR-025-gates-export-scope.md) | R0–R2 predicates and revocation; gate aggregation, export path, PARTIAL rendering, scope order |
+| H06 Ledger, checks, gates (R0–R2) | In progress | | Unblocked by ADR-024 and ADR-025 |
 | H07, H07b, H08, H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
 | H03 Task pack | Not started | | Needs a second human labeller |
 

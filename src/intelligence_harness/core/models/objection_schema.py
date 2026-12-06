@@ -18,6 +18,7 @@ class Objection(BaseModel):
         "counterexample",
         "missing_evidence",
         "scope_inflation",
+        "scope_unverified",
         "method",
         "citation",
         "arithmetic",
