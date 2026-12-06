@@ -3,7 +3,7 @@ name = "agentigence"
 version = "0.0.1"
 description = "Intelligence Harness (ih): a local-first runtime for research workflows whose every claim carries evidence, dependencies and a reproduction level."
 readme = "README.md"
-license = "MIT"
+license = "Apache-2.0"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "pydantic>=2.9,<3",
