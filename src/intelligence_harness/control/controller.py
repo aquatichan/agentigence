@@ -335,6 +335,20 @@ class Controller:
                 return False
         return all(self._materialized(run_id, u) for u in node.inputs if graph.nodes[u].keyed)
 
+    def _human_not_completed(self, run_id: str, node: CompiledNode) -> str | None:
+        """A skip reason if an approval step this node depends on ended without completing, else None."""
+        for h in sorted(node.human_ancestors):
+            tasks = self._node_tasks(run_id, h)
+            if not tasks or any(t["state"] not in states.TASK_TERMINAL for t in tasks):
+                continue
+            for t in tasks:
+                if t["state"] == "COMPLETED":
+                    continue
+                if t["state"] == "SKIPPED" and (t["skip_reason"] or "").startswith("nothing to do"):
+                    return f"nothing to do: approval step {h} skipped"
+                return f"upstream {h} {t['state'].lower()}"
+        return None
+
     def _materialize_keyed(self, run_id: str, graph: CompiledGraph, node: CompiledNode) -> None:
         if node.expanding:
             rows = self.conn.execute(
@@ -377,9 +391,15 @@ class Controller:
             tick.changed |= self.reclaim_expired(run_id)
             for nid in graph.order:
                 node = graph.nodes[nid]
-                if node.keyed and not self._materialized(run_id, nid) and self._expansion_ready(run_id, graph, node):
-                    self._materialize_keyed(run_id, graph, node)
-                    tick.changed = True
+                if node.keyed and not self._materialized(run_id, nid):
+                    blocked_by = self._human_not_completed(run_id, node)
+                    if blocked_by is not None:
+                        tid = self._add_task(run_id, node, key=None, share=1)
+                        self._task_transition(tid, "SKIPPED", blocked_by, extra={"skip_reason": blocked_by})
+                        tick.changed = True
+                    elif self._expansion_ready(run_id, graph, node):
+                        self._materialize_keyed(run_id, graph, node)
+                        tick.changed = True
             for nid in graph.order:
                 node = graph.nodes[nid]
                 for task in self._node_tasks(run_id, nid):
@@ -405,6 +425,8 @@ class Controller:
                         else:
                             why = "nothing to do: no approved obligations"
                         self._task_transition(task["task_id"], "SKIPPED", why, extra={"skip_reason": why})
+                        if node.kind == "human" and self.run_state(run_id) == "PLANNING":
+                            self._run_transition(run_id, "RUNNING", f"approval step {nid} skipped: {why}")
                     elif node.kind == "human":
                         self._task_transition(task["task_id"], "WAITING_FOR_APPROVAL", "awaiting human approval")
                         if self.run_state(run_id) in {"PLANNING", "RUNNING"}:
@@ -425,7 +447,28 @@ class Controller:
         if any(t["state"] not in states.TASK_TERMINAL for t in tasks):
             return False
         self._run_transition(run_id, "VERIFYING", "all tasks terminal")
+        fatal = sorted(
+            {
+                t["node_id"]
+                for t in tasks
+                if t["state"] == "FAILED" and graph.nodes[t["node_id"]].on_failure == "fail_run"
+            }
+        )
+        if fatal:
+            self._run_transition(run_id, "FAILED", f"fail_run node failed: {fatal}")
+            return True
         reasons = []
+        dispatched = {t["obligation_id"] for t in tasks if t["obligation_id"] is not None}
+        orphans = [
+            r["obligation_id"]
+            for r in self.conn.execute(
+                "SELECT obligation_id FROM obligations WHERE run_id = ? AND status = 'open' ORDER BY obligation_id",
+                (run_id,),
+            )
+            if r["obligation_id"] not in dispatched
+        ]
+        if orphans:
+            reasons.append(f"approved obligations never dispatched (not checked): {orphans}")
         failed = [t["node_id"] for t in tasks if t["state"] == "FAILED"]
         if failed:
             reasons.append(f"failed tasks: {sorted(set(failed))}")
@@ -488,16 +531,52 @@ class Controller:
                 changed = True
         return changed
 
+    def _lease_expired(self, task: Any) -> bool:
+        exp = task["lease_expires_at"]
+        return bool(exp) and str(exp) < _iso(self.clock())
+
     def _ambiguous_attempts(self, task_id: str) -> list[Any]:
         return list(
             self.conn.execute(
-                "SELECT attempt_id, state FROM attempts WHERE task_id = ? AND state IN ('DISPATCHED','UNCERTAIN')",
+                "SELECT attempt_id, state FROM attempts WHERE task_id = ?"
+                " AND state IN ('DISPATCHED','UNCERTAIN','UNRESOLVABLE')",
                 (task_id,),
             )
         )
 
+    def _retry_safe(self, task_id: str) -> bool:
+        """ADR-018: a retry is allowed only after a proven non-dispatch. Every attempt must have ended NOT_SENT or
+        REFUSED (both mean the request never left). SETTLED-with-429/529 also qualifies under ADR-018, but nothing
+        records the status yet; until the broker (H05) does, a settled attempt blocks the retry."""
+        row = self.conn.execute(
+            "SELECT COUNT(*) FROM attempts WHERE task_id = ? AND state NOT IN ('NOT_SENT','REFUSED')", (task_id,)
+        ).fetchone()
+        return int(row[0]) == 0
+
+    def _void_reservations(self, task_id: str, reason: str) -> list[str]:
+        """RESERVED attempts were never dispatched (dispatch is committed before send), so releasing the task
+        provably voids them: RESERVED -> NOT_SENT, charge 0 (ADR-016 amendment)."""
+        ids = [
+            r["attempt_id"]
+            for r in self.conn.execute(
+                "SELECT attempt_id FROM attempts WHERE task_id = ? AND state = 'RESERVED' ORDER BY attempt_id",
+                (task_id,),
+            )
+        ]
+        for aid in ids:
+            self.repo.transition(
+                "attempts",
+                aid,
+                from_state="RESERVED",
+                to_state="NOT_SENT",
+                reason=f"{reason}; reserved but never dispatched",
+                extra_columns={"settled_usd_micros": 0, "updated_at": events.utc_now()},
+            )
+        return ids
+
     def _release(self, task_id: str, reason: str) -> str:
         """Return a leased or running task to READY, or to UNCERTAIN when an attempt may have reached a receiver."""
+        self._void_reservations(task_id, reason)
         if self._ambiguous_attempts(task_id):
             self._task_transition(task_id, "UNCERTAIN", f"{reason}; an effect may have been sent", bump_lease=True)
             return "UNCERTAIN"
@@ -558,6 +637,8 @@ class Controller:
         """Validate and commit a worker result. Stale, cancelled or malformed results are recorded, never committed."""
         task = self._task(task_id)
         run_id = task["run_id"]
+        if not isinstance(raw, Mapping):
+            raw = {"non_object_result": repr(raw)[:2000]}
         try:
             body = canonical_json(dict(raw))
         except (ValueError, TypeError):
@@ -579,6 +660,18 @@ class Controller:
                     payload={"artifact": digest, "lease_token": lease_token, "current_token": current},
                 )
                 return CommitOutcome("rejected", why, digest)
+            if self._lease_expired(task):
+                self._release(task_id, "lease expired before the result arrived")
+                events.append(
+                    conn,
+                    run_id=run_id,
+                    type="task.result_rejected",
+                    actor=self.repo.actor,
+                    subject_id=task_id,
+                    reason="lease expired",
+                    payload={"artifact": digest, "lease_token": lease_token},
+                )
+                return CommitOutcome("rejected", "lease expired", digest)
             try:
                 env = ResultEnvelope.model_validate(dict(raw))
             except ValidationError as exc:
@@ -635,6 +728,11 @@ class Controller:
         if task["state"] != "RUNNING" or int(task["lease_token"]) != lease_token:
             self._event(task["run_id"], "task.failure_ignored", task_id, "stale lease or task not running")
             return "rejected"
+        if self._lease_expired(task):
+            with self._txn():
+                self._release(task_id, "lease expired before the failure report arrived")
+            self.tick(task["run_id"])
+            return "rejected"
         with self._txn():
             outcome = self._fail(task_id, lease_token, reason, retryable=retryable)
         self.tick(task["run_id"])
@@ -653,12 +751,14 @@ class Controller:
             retryable
             and node.on_failure == "retry_once"
             and retries_used + 1 < int(task["max_attempts"])
-            and not self._ambiguous_attempts(task_id)
+            and self._retry_safe(task_id)
         ):
             self._task_transition(task_id, "RETRY_WAIT", reason, expect_token=lease_token)
             self._task_transition(task_id, "READY", "retry_once", bump_lease=True, extra={"lease_holder": None})
             return "retrying"
         self._task_transition(task_id, "FAILED", reason, expect_token=lease_token)
+        if node.on_failure == "fail_run":
+            self._fail_run(task["run_id"], f"node {node.id} failed and is fail_run: {reason}")
         return "failed"
 
     def _queue_proposals(self, run_id: str, task_id: str, proposals: list[ProposedObligation]) -> None:
@@ -667,12 +767,18 @@ class Controller:
             return
         graph = self.graph(run_id)
         known = {n.predicate for n in graph.nodes.values() if n.expanding}
+        targets = {(n.id, n.predicate) for n in graph.nodes.values() if n.expanding}
         for p in proposals:
             oid = new_id("obl")
             params = dict(p.parameters)
+            gap_reason = None
+            if p.predicate not in known:
+                gap_reason = "no node in this workflow version discharges this predicate"
+            elif p.target_node is not None and (p.target_node, p.predicate) not in targets:
+                gap_reason = f"target_node {p.target_node!r} is not an expanding node for this predicate"
             if p.target_node is not None:
                 params["target_node"] = p.target_node
-            status = "proposed_pending_approval" if p.predicate in known else "capability_gap"
+            status = "capability_gap" if gap_reason else "proposed_pending_approval"
             self.conn.execute(
                 "INSERT INTO obligations (obligation_id, run_id, predicate, parameters_json, scope_json,"
                 " acceptance_policy, origin, status, proposed_by_attempt, flow_label_json)"
@@ -693,7 +799,7 @@ class Controller:
             if status == "capability_gap":
                 self.conn.execute(
                     "INSERT INTO capability_gaps (obligation_id, predicate, reason, logged_at) VALUES (?,?,?,?)",
-                    (oid, p.predicate, "no node in this workflow version discharges this predicate", events.utc_now()),
+                    (oid, p.predicate, gap_reason, events.utc_now()),
                 )
             events.append(
                 self.conn,
@@ -735,6 +841,14 @@ class Controller:
         pending (and are listed as not dispatched)."""
         if self.run_state(run_id) != "AWAITING_OBLIGATION_APPROVAL":
             raise RunStateError(f"run is {self.run_state(run_id)}, not awaiting approval")
+        holders = {
+            json.loads(r["payload_json"]).get("holder")
+            for r in self.conn.execute(
+                "SELECT payload_json FROM events WHERE run_id = ? AND to_state = 'LEASED'", (run_id,)
+            )
+        }
+        if not approver.strip() or approver.startswith(("task:", "controller")) or approver in holders:
+            raise ControllerError(f"approver {approver!r} is not a valid human identity (I3: no self-approval)")
         reject = reject or []
         pending = {o["obligation_id"] for o in self.pending_obligations(run_id)}
         bad = sorted((set(approve) | set(reject)) - pending)

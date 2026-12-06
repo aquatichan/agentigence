@@ -7,7 +7,8 @@ task id covers both. Concurrency is capped per run (default 3, hard cap 8).
 Budget: a task is eligible only if its remaining allowance fits the headroom
 of its budget class. Non-verification work may use at most
 ``budget * (1 - reserved_verification_fraction)`` of the run total; verification
-may use the whole budget (docs/13 §1). Spend comes from the effect ledger
+may use the whole budget (docs/13 §1). A leased task's unspent allowance counts
+as committed, so concurrent leases never promise more than the headroom. Spend comes from the effect ledger
 (attempts), so before H05 records attempts the headroom is the whole budget.
 """
 
@@ -22,7 +23,7 @@ HELD_STATES = ("RESERVED", "DISPATCHED", "UNCERTAIN", "ACKNOWLEDGED", "UNRESOLVA
 @dataclass(frozen=True)
 class Headroom:
     budget: int
-    spent: int  # settled + held reservations, all classes
+    spent: int  # settled + held reservations + unspent allowance of leased/running tasks, all classes
     work_cap: int
 
     def fits(self, budget_class: str, amount: int) -> bool:
@@ -50,7 +51,12 @@ def headroom(conn: sqlite3.Connection, run_id: str) -> Headroom:
     ).fetchone()
     budget = int(row[0])
     work_cap = int(budget * (1 - float(row[1])))
-    return Headroom(budget=budget, spent=spent_micros(conn, run_id), work_cap=work_cap)
+    committed = 0
+    for t in conn.execute(
+        "SELECT task_id, max_cost_usd_micros FROM tasks WHERE run_id = ? AND state IN ('LEASED','RUNNING')", (run_id,)
+    ).fetchall():
+        committed += max(int(t[1]) - spent_micros(conn, run_id, t[0]), 0)
+    return Headroom(budget=budget, spent=spent_micros(conn, run_id) + committed, work_cap=work_cap)
 
 
 def rank(budget_class: str, optional: bool, is_gate: bool = False) -> int:

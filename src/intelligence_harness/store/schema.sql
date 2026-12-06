@@ -49,7 +49,7 @@ CREATE TABLE attempts (                     -- effect ledger
   settled_usd_micros INTEGER, grant_id TEXT NOT NULL REFERENCES grants, policy_revision INTEGER NOT NULL,
   provider_request_id TEXT, model_json TEXT, usage_json TEXT, response_artifact TEXT,
   lease_token INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-CREATE UNIQUE INDEX attempts_effect ON attempts(effect_id) WHERE state NOT IN ('REFUSED');
+CREATE UNIQUE INDEX attempts_effect ON attempts(effect_id) WHERE state NOT IN ('REFUSED','NOT_SENT');  -- ADR-016
 
 CREATE TABLE artifacts (digest TEXT PRIMARY KEY, artifact_id TEXT UNIQUE NOT NULL, media_type TEXT NOT NULL,
   bytes INTEGER NOT NULL, produced_by_task TEXT, produced_by_attempt TEXT, flow_label_json TEXT NOT NULL,
@@ -109,7 +109,7 @@ CREATE TRIGGER artifacts_no_replace BEFORE INSERT ON artifacts
   BEGIN SELECT RAISE(ABORT,'artifacts are immutable'); END;
 -- A terminal attempt never changes again (I13: a failed attempt cannot be rewritten as settled).
 CREATE TRIGGER attempts_terminal_frozen BEFORE UPDATE ON attempts
-  WHEN OLD.state IN ('SETTLED','REFUSED','UNRESOLVABLE','ABANDONED')
+  WHEN OLD.state IN ('SETTLED','REFUSED','UNRESOLVABLE','ABANDONED','NOT_SENT')
   BEGIN SELECT RAISE(ABORT,'terminal attempts are immutable (I13)'); END;
 -- Negative results are never deleted (I13).
 CREATE TRIGGER claims_no_delete BEFORE DELETE ON claims BEGIN SELECT RAISE(ABORT,'claims are never deleted (I13)'); END;

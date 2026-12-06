@@ -106,6 +106,8 @@ def compile_workflow(workflow_bytes: bytes, lock_bytes: bytes) -> CompiledGraph:
         problems.append(f"workflow {wf_key[0]}@{wf_key[1]} digest {wf_digest} does not match lockfile {pinned[wf_key]}")
 
     declared_inputs = {i["name"]: i for i in wf["inputs"]}
+    # ADR-017: nodes a gate reads default to the verification budget class.
+    gate_inputs = {after for gate in wf["gates"] for after in gate["after"]}
     nodes: dict[str, CompiledNode] = {}
     order: list[str] = []
     for raw in wf["nodes"]:
@@ -151,7 +153,7 @@ def compile_workflow(workflow_bytes: bytes, lock_bytes: bytes) -> CompiledGraph:
         budget_class: Literal["work", "verification"] = (
             "verification"
             if raw.get("budget_class", "") == "verification"
-            or ("budget_class" not in raw and context_policy == "zero_context")
+            or ("budget_class" not in raw and (context_policy == "zero_context" or nid in gate_inputs))
             else "work"
         )
         nodes[nid] = CompiledNode(

@@ -15,7 +15,7 @@
 
 - Tests not run and why:
   - CI: no repository yet.
-  - The independent review agent stopped partway through, when the session hit its usage limit. It returned no findings. I added two tests to cover cases it was asked to probe (sealed-lane fan-out, idempotent recovery). **A full independent review of H04 is still owed** and will run before H05 merges.
+  - The independent review agent stopped partway through, when the session hit its usage limit. It returned no findings. I added two tests to cover cases it was asked to probe (sealed-lane fan-out, idempotent recovery). The full independent review then ran separately. See the addendum below.
 - Deviations (each is in code comments too):
   1. Extra state edges:
      - Task LEASED/RUNNING → READY, for lease expiry and recovery. Required by docs/01 §11 but missing from §5. Both bump the lease token.
@@ -25,7 +25,7 @@
      - An obligation node directly after a human node expands into one task per approved obligation with a matching predicate. An optional `target_node` parameter binds an obligation to one node, which dossier lanes need.
      - Downstream nodes inherit the keys until a join.
      - An expansion with no obligations produces one SKIPPED placeholder task, so its absence is recorded.
-  3. ADR-017 applied: `budget_class` was added to workflow.schema and set on the verification nodes. Node budgets are split across fanned-out tasks.
+  3. ADR-017 applied (gate-input default added after review, see the addendum): `budget_class` was added to workflow.schema and set on the verification nodes. Node budgets are split across fanned-out tasks.
   4. DDL amendments:
      - `tasks.budget_class` and `tasks.optional`.
      - A unique index on (run, node, obligation) that also covers NULL obligations (review D7).
@@ -35,3 +35,16 @@
   6. Workers run in the controller's process (ADR-020).
 - Spec defect found by the compiler: deep-research-dossier's node budgets total $12.40 against a $12.00 run budget. A test pins this until H13 fixes the workflow.
 - Measurements: the control package is about 720 statements, with 97% branch coverage. Spend: $0.
+
+## Addendum: independent review and fixes (2026-12-06)
+
+- [The review](../reviews/2026-12-06-H04-review.md) found 4 major, 5 minor and 2 nit problems, with no blocker. All are fixed, each with a regression test in `tests/control/test_review_h04.py`.
+- Behaviour changes worth knowing:
+  - A `fail_run` failure fails the run at once.
+  - A skipped approval step no longer stalls a run.
+  - `retry_once` needs every attempt to be NOT_SENT or REFUSED.
+  - A late result after lease expiry is rejected.
+  - Concurrent leases respect headroom.
+  - The schema version is now 2.
+- ADR-016 and ADR-017 were amended, see the [ADR index](../adr/README.md).
+- H05 must record the HTTP status on SETTLED attempts. Until then, a 429/529 settle blocks `retry_once` instead of allowing it. That is conservative, not wrong.

@@ -2,7 +2,8 @@
 
 1. Verify the event hash chain. A broken chain stops recovery (exit 6).
 2. For every LEASED or RUNNING task: an attempt in DISPATCHED becomes
-   UNCERTAIN and so does the task; otherwise the task returns to READY with a
+   UNCERTAIN and so does the task; a RESERVED attempt was never sent and becomes
+   NOT_SENT with its reservation released (ADR-016 amendment); otherwise the task returns to READY with a
    new lease token, so any result from the old worker is stale.
 3. Verify the digest of every committed result and run input.
 4. Report spend from the effect ledger (settled, held, unresolvable).
@@ -31,6 +32,7 @@ class RecoveryReport:
     reset_to_ready: list[str] = field(default_factory=list)
     marked_uncertain: list[str] = field(default_factory=list)
     attempts_marked_uncertain: list[str] = field(default_factory=list)
+    reservations_voided: list[str] = field(default_factory=list)
     completed_untouched: int = 0
     artifacts_checked: int = 0
     artifacts_bad: list[str] = field(default_factory=list)
@@ -64,6 +66,12 @@ def recover(controller: Controller, run_id: str) -> RecoveryReport:
                     reason="controller restarted after dispatch with no recorded outcome",
                 )
                 report.attempts_marked_uncertain.append(attempt["attempt_id"])
+            report.reservations_voided += [
+                r["attempt_id"]
+                for r in txn.execute(
+                    "SELECT attempt_id FROM attempts WHERE task_id = ? AND state = 'RESERVED'", (task["task_id"],)
+                )
+            ]
             outcome = controller._release(task["task_id"], "controller restarted; previous lease void")
             (report.marked_uncertain if outcome == "UNCERTAIN" else report.reset_to_ready).append(task["task_id"])
         digests = [

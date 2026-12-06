@@ -10,3 +10,8 @@
 - Consequences: Changes to the attempt schema enum, the DDL index and the docs/01 §5 machine. These are spec interface changes, reported to the owner.
 - Evidence: independent review D2; the Anthropic SDK retries 408/409/429/5xx by default, which means those codes are ambiguous enough that providers expect retries.
 - Status: Proposed. Adopted in H05 unless the owner objects.
+
+## Amendment (2026-12-06, H04 review m4)
+
+- Add the edge `RESERVED → NOT_SENT`. The broker commits DISPATCHED before it sends anything, so an attempt still RESERVED provably never left. When the controller releases its task (lease expiry, recovery), the attempt goes NOT_SENT with charge 0 and the reservation is released. Without this edge a reservation leaked for the life of the run.
+- `NOT_SENT` is terminal and joins the frozen-attempt trigger. The unique index on `effect_id` excludes it, as point 2 says (applied in schema version 2).

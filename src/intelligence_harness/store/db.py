@@ -21,7 +21,7 @@ from importlib import resources
 from pathlib import Path
 from typing import IO
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: H04 task columns/tables, NOT_SENT attempts (ADR-016)
 BUSY_TIMEOUT_MS = 5000
 
 

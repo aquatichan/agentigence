@@ -12,7 +12,13 @@ from pathlib import Path
 import pytest
 
 from intelligence_harness.store import events
-from intelligence_harness.store.db import SchemaVersionError, WriterLockedError, open_reader, open_writer
+from intelligence_harness.store.db import (
+    SCHEMA_VERSION,
+    SchemaVersionError,
+    WriterLockedError,
+    open_reader,
+    open_writer,
+)
 from intelligence_harness.store.repo import Repository, StaleStateError, snapshot
 from tests.helpers import DIGEST, make_run, make_task, new_store
 
@@ -198,11 +204,11 @@ def test_pragmas_and_version(tmp_path: Path) -> None:
         assert w.conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         assert w.conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         assert w.conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
-        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
         tables = {r[0] for r in w.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {"runs", "events", "tasks", "attempts", "claims", "deps", "approvals", "capability_gaps"} <= tables
     with open_writer(db) as w:  # reopen existing db: schema not re-applied
-        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
     raw = sqlite3.connect(db)
     raw.execute("PRAGMA user_version=99")
     raw.close()
@@ -337,7 +343,7 @@ def test_half_built_schema_is_not_accepted(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setattr(dbmod, "schema_sql", lambda: original)
     with open_writer(tmp_path / "run.db") as w:
         tables = {r[0] for r in w.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        assert "attempts" in tables and w.conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert "attempts" in tables and w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
 
 
 def test_symlinked_db_path_shares_the_writer_lock(tmp_path: Path) -> None:
