@@ -28,3 +28,16 @@ A local-first agent runtime that stores, for every accepted research claim, the 
 
 ### Suggested Positioning
 "Agentigence applies established content-addressed dependency invalidation (Doyle 1979; Bazel Skyframe; Assay 2026) to research claims and package comparisons, and measures how well it works when the dependent verdicts are stochastic. It claims no new algorithm."
+
+## Addendum (2026-12-06): prior work raised by the external cross-family review
+
+The external review (`external-review/2026-12-06-A-attack.md`) named four works this report missed. Verification status, as checked by the implementer:
+
+| Work | Bears on | Status |
+|---|---|---|
+| Palinode: I. Coimbra, "Truth maintenance for LLM agents", 2026-10-22, https://italoc.dev/writing/truth-maintenance-llm-agents | Claim-level dependency invalidation: a JTMS runtime with alternative justifications, cascading retraction and an append-only transition ledger | Verified by fetching the write-up. Direct precedent for selective invalidation of agent claims. |
+| Clouseau (AAAI), https://ojs.aaai.org/index.php/AAAI/article/download/6215/6071 | Commitment-based protocols as an interchange unit | Cited by the reviewer, not re-fetched |
+| Gundersen and Kjensmo, AAAI 2018, https://cdn.aaai.org/ojs/11503/11503-13-15031-1-2-20201228.pdf | Degrees of reproducibility for empirical AI results | Cited by the reviewer, not re-fetched |
+| Ding, Nannapaneni, Liu, Zhang, arXiv 2608.05179 (June 2026) | A survey of AI scientists and the verification gap | The paper exists. The abstract grades systems by kind of verification but does not present an explicit "ladder" as the reviewer described. |
+
+Still not found by either search: the full chain of package digest → paired comparison → licensed claims → invalidation on swap. ADR-012 (no novelty claim) stands.

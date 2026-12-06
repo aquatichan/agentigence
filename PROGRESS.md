@@ -10,11 +10,12 @@ Last updated: 2026-12-06.
 |---|---|---|---|
 | H01 Skeleton, models, CI | Done | [report](docs/handoffs/H01-report.md) | CI green on GitHub (Linux 3.12/3.13 offline, macOS 15) |
 | H02 Event store | Done | [report](docs/handoffs/H02-report.md) | Findings from the independent review fixed |
-| Review gate before H04 | Partly met | [same-family review](docs/reviews/2026-12-06-architecture-same-family.md) | The owner chose to proceed. The cross-family review is still owed by the owner; a FATAL finding pauses work |
+| Review gate before H04 | Met | [same-family](docs/reviews/2026-12-06-architecture-same-family.md), [external triage](docs/reviews/2026-12-06-cross-family-triage.md) | External cross-family review 2026-12-06: no FATAL. D kept, gates G1–G5 added (ADR-021); spec contradictions fixed (ADR-022) |
 | Spec patch ADR-015..018 | 017 and 018 applied in H04 | [ADRs](docs/adr/README.md) | 015 and 016 apply in H05 |
 | H04 Controller | Done, reviewed | [report](docs/handoffs/H04-report.md), [review](docs/reviews/2026-12-06-H04-review.md) | 11 findings fixed with regression tests; review was same-family |
-| H05-slim Broker | Next | | |
-| H06 Ledger, checks, gates (R0–R2) | Not started | | Can run in parallel with H05 |
+| G1 effect-recovery spec | Next | | Must be written before H05 code (ADR-021) |
+| H05-slim Broker | After G1 | | |
+| H06 Ledger, checks, gates (R0–R2) | Not started | | Gated by G2 (export, scope) and G3 (R0–R2 predicates) |
 | H07, H07b, H08, H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
 | H03 Task pack | Not started | | Needs a second human labeller |
 
@@ -22,13 +23,24 @@ Last updated: 2026-12-06.
 
 Run 2026-12-06 after the H04 review fixes, Python 3.13, inside `unshare -rn` (no network): 149 passed. ruff, ruff format and mypy --strict (src and tests) are clean. GitHub CI result for this commit: see the Actions tab.
 
+## What changed after the external review (2026-12-06)
+
+- Decision report: PROVISIONAL → accepted, cross-family reviewed (ADR-021).
+- Spec fixes (ADR-022): severity S3/S4, the impossible power-table cell, and the 4xx wording.
+- New gates G1–G5 block H05, H06, H07b, H08, H09, H10-slim, H11 and H13-lite until each area is specified.
+- Milestones now state the claims they license. The brief (M2) is infrastructure conformance only.
+- Dossier-lite gains a human-approved follow-up slot, tested against a frozen plan in the E8 pilot.
+- Novelty addendum: Palinode (verified), Clouseau, Gundersen and Kjensmo, Ding et al. (partly verified).
+
 ## Open owner items
 
-1. The cross-family review: a ready kit is at `/mnt/project-files/agentigence/cross-family-review-kit.zip` (three chats in a non-Anthropic model).
+1. ~~Cross-family review~~: done 2026-12-06. The exact model name was not recorded; add it to `spec/docs/00-decision/record/external-review/README.md` if known.
 2. Licence: Apache-2.0, confirmed by the owner 2026-12-06.
-3. The E1 decision rule (ASSESSMENT D9): decide before pre-registration.
+3. The E1 decision rule and the G4 benchmark pre-registration (ASSESSMENT D9, D12): sign off before the H03 split freezes.
+4. Does outside-author portability (M6) gate the first public release, or only the portability claim? Recommendation: only the claim.
 
 ## Next steps
 
-1. H05-slim: effect ledger with ADR-015/016, grants, mock receivers, and the fault subset K1–K6 × R-b/R-d.
-2. H06: claim ledger, deterministic checks, R0–R2, gate engine (replaces the "gates not evaluated → PARTIAL" placeholder).
+1. G1: write the effect-recovery ADR (every crash state, reservation reuse, UNRESOLVABLE → task/run, revision fencing), with each row mapped to an E2 case.
+2. H05-slim: effect ledger with ADR-015/016, grants, mock receivers, and the fault subset K1–K6 × R-b/R-d.
+3. H06: claim ledger, deterministic checks, R0–R2, gate engine (replaces the "gates not evaluated → PARTIAL" placeholder).

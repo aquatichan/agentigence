@@ -35,6 +35,10 @@ That gap matters more than anything else here. A trustworthy audit layer over we
 | D9 | The E1 decision rule (15-point gain with non-overlapping family-clustered CIs) is unreachable at the holdout size the task pack allows (docs/11 §2 vs §4.1). | docs/11 §4.1 | The likeliest written outcome is "treat the product as a prompt", whatever the truth | Owner decision before pre-registration: switch to a paired test with a stated minimum effect |
 | D10 | Steps that need people outside the developer: a second labeler for 20% of H03 labels, two domain readers per E8 question, 5 developers (H12), 12 users (E6). | H03, H11, H12, H13 | The calendar slips on recruiting, not code | Plan recruiting now; mark these as owner tasks |
 | D11 | Smaller inconsistencies: the audit report's recorded validator output says 68 test ids (now 71) and "4 workflow graphs" (5 exist); H08–H13 §9 failure conditions are thin; Inspect's `sandbox_agent_bridge()` routes model calls through Inspect's provider, bypassing the broker (I4, I5), so an exported arm is not the system under test. | docs/19, H08–H13, docs/11 §3 | Misleading audit; E1 arm (c) not comparable | Note in audit; run arm (c) through `ih`, use Inspect only for arms (a)/(b) or as a scorer |
+| D12 | Found by the external review (B, C). E1–E8 statistics are under-specified: abstentions, cap vs realised spend, clustering unit, the E3 denominator, the E5 comparison and E8 sizing. The power table had an impossible cell. | docs/11 §2–5 | Pre-registration would freeze rules that can't be applied | Cell fixed (ADR-022). The rest is gate G4 |
+| D13 | External review. Change severity contradicted itself (S3 vs S4 for policy changes), and 4xx was called pre-send. | docs/01 §6, §8; docs/07 §6 | Two implementations disagree on approval and charging | ADR-022 (fixed) |
+| D14 | External review. Reproduction levels are not comparable across claim types: sourced R3 is one re-fetch, computational R3 is k≥3 reruns. Computational R2 (a clean replay) contradicts §7 (exact recompute). R5 doesn't imply R4. | docs/01 §7, docs/07 §3 | Users misread levels, and profiles accept the wrong evidence | Gate G3. v0.1 ships R0–R2 for sourced claims only |
+| D15 | External review (A, confirmed by C). The fixed graph can't add a follow-up branch, and E3 can't detect a gap claim made stale by a new source. | docs/01 §10, docs/07 §2a, docs/11 E3 | The dossier can't chase a decisive contradiction, and gap claims go stale silently | Follow-up-slot experiment (ADR-021), gap-claim freshness (G2) |
 
 ## 4. Over-engineering for v0.1 (keep the design, defer the work)
 
@@ -55,8 +59,10 @@ The re-ordered plan in `ROADMAP.md` aims to ship a first useful research product
 
 ## 6. The review gate before H04
 
-docs/19 §8 asks for a cross-family review (a non-Anthropic model) of the decision report before H04. This session has no access to a non-Anthropic model.
+What ran first was a fresh-context review by the same model family, before H04. It found nothing FATAL.
 
-What ran instead was a fresh-context review by the same model family. It found nothing FATAL that would block H04. It flagged D1, D3, D4 and D5 as inside H04's scope, and they are now ADRs 015–018.
+The owner then ran the cross-family packet in a non-Anthropic model on 2026-12-06 (three chats, `spec/docs/00-decision/record/external-review/`). It also found **nothing FATAL**. The adjudication kept configuration D and required five areas to be specified before the components that depend on them are built. These are gates G1–G5 (ADR-021, ROADMAP). Its strongest criticism has two parts:
+- the brief licenses only infrastructure claims, not product value;
+- the fixed graph can't follow up a decisive contradiction.
 
-That review is not the gate the spec defines. The cross-family packet (`spec/docs/00-decision/cross-family-review-packet.md`) still needs to be run by the owner in another model family, or with an API key for one. Status: **gate partially met; owner decision requested.**
+Both agree with ADR-019's direction and are now explicit. Status: **gate met.**

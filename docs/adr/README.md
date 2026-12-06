@@ -10,3 +10,5 @@ ADR-001 to ADR-014 live in `spec/docs/16-adrs.md`. This folder continues the num
 | [018](ADR-018-retry-once.md) | `retry_once` means one re-dispatch only after a proven non-dispatch | Proposed: adopted in H04/H05 unless the owner objects |
 | [019](ADR-019-product-first-order.md) | Product-first order: retrieval handoff, dossier-lite before evaluation | Accepted by the owner, 2026-12-06 |
 | [020](ADR-020-in-process-workers.md) | Workers run in the controller's process in v0.1 | Accepted (within ADR-019 scope) |
+| [021](ADR-021-external-review-outcome.md) | Keep configuration D; gate handoffs on the external review's required fixes (G1–G5) | Accepted 2026-12-06 |
+| [022](ADR-022-spec-corrections-external-review.md) | Spec corrections: change severity, impossible power-table cell, 4xx wording | Accepted 2026-12-06 |

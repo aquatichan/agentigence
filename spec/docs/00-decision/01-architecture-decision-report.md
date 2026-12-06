@@ -1,6 +1,6 @@
 # Architecture decision report
 
-Status: **PROVISIONAL** (every council seat, critic, proponent and the adjudicator ran on one model family; no cross-family `research-review` or `kill-argument` was available, see [aris-execution-log.md](aris-execution-log.md)).
+Status: **Accepted, cross-family reviewed (external chats), 2026-12-06**, with five required fixes gating the affected components. See [record/external-review/](record/external-review/README.md) and ADR-021 in the implementation repo. Original status: PROVISIONAL (every council seat, critic, proponent and the adjudicator ran on one model family; no cross-family `research-review` or `kill-argument` was available, see [aris-execution-log.md](aris-execution-log.md)).
 Date: 2026-12-05. Authoritative for all other documents in this repository until superseded by an ADR in [../16-adrs.md](../16-adrs.md).
 
 ## 1. Process that produced this decision

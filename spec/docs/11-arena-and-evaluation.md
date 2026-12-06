@@ -13,10 +13,10 @@ Tasks needed for the **lower** 95% bound of the paired gain to exceed 5 points:
 | Discordance (share of tasks where arms differ) | true gain 10 pts | 15 pts | 20 pts | 30 pts |
 |---|---|---|---|---|
 | 15% | 440 | 100 | (gain cannot exceed discordance) | — |
-| 25% | 754 | 179 | 73 | 20 |
+| 25% | 754 | 179 | 73 | (gain cannot exceed discordance) |
 | 35% | 1,067 | 257 | 108 | 33 |
 
-At 25% discordance, 20 tasks detect only about a 30-point gain, 40 tasks about 24, 60 about 21, 120 about 17. The discordance rates are assumptions; a pilot measures them. These figures were first computed by critic G1, reproduced by the adjudicator, and recomputed for this document (see the audit report). Consequence: **v0.x makes no confirmatory claim that multi-agent configurations beat a single agent.** The quality comparison is a pilot that measures discordance and calibrates graders. Confirmatory claims are reserved for endpoints that are measured in counts or have large per-task samples (§4).
+At 25% discordance, 20 tasks cannot detect any gain that is possible: the formula gives about 30 points, which exceeds the 25-point ceiling (a paired gain can never exceed discordance). 40 tasks detect about 24 points, 60 about 21, 120 about 17. (Corrected 2026-12-06 after the cross-family review; ADR-022 in the implementation repo.) The discordance rates are assumptions; a pilot measures them. These figures were first computed by critic G1, reproduced by the adjudicator, and recomputed for this document (see the audit report). Consequence: **v0.x makes no confirmatory claim that multi-agent configurations beat a single agent.** The quality comparison is a pilot that measures discordance and calibrates graders. Confirmatory claims are reserved for endpoints that are measured in counts or have large per-task samples (§4).
 
 ## 3. Task pack v0.1 (`claim-support-seeded`)
 
