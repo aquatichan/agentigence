@@ -110,4 +110,11 @@
   - (b) Treat UNKNOWN scope as FAIL. Rejected for the reason in point 6. It can be revisited if the E-series fixtures show scope mismatches that WARN lets through.
   - (c) Refuse report export for PARTIAL runs. Rejected: the product would then produce nothing useful whenever one review is unavailable. Rendering fewer claims under the same rules, under a visible header, is the honest middle ground.
 
-- Status: Proposed 2026-12-06. It fills a gate the external review opened and does not change product scope. The owner can object.
+- Status: Proposed 2026-12-06, implemented in H06. It fills a gate the external review opened and does not change product scope. The owner can object.
+
+## Amendment (implementation, 2026-12-06)
+
+- **`blocking_verdicts`.** The workflow's per-gate `blocking_verdicts` list cannot weaken point 2. Every verdict other than PASS, WARN and NOT_APPLICABLE leaves the gate unresolved, whether the list names it or not.
+- **WIDER scope, made consistent with point 3.** A WIDER claim keeps its objection open and is capped at `partially_supported`. It appears in the Unresolved section until a human narrows it. The gate FAILs only if the ledger still marks such a claim `supported`, which is an integrity fault.
+- **Disclosed objections.** `scope_unverified` objections are created as `unresolved_disclosed`. A claim with only disclosed objections can appear in the body. Each disclosed objection must be named in a `discloses` list on a body sentence, or the anchor check fails (I11). An `open` objection still moves its claim to Unresolved.
+- **The rendered document format** (`brief-document.v1`) is defined in `src/intelligence_harness/gates/export.py`. The anchor check reads its structure, not prose.

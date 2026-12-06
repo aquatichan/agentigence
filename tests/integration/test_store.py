@@ -204,11 +204,11 @@ def test_pragmas_and_version(tmp_path: Path) -> None:
         assert w.conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         assert w.conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         assert w.conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
-        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
+        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
         tables = {r[0] for r in w.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {"runs", "events", "tasks", "attempts", "claims", "deps", "approvals", "capability_gaps"} <= tables
     with open_writer(db) as w:  # reopen existing db: schema not re-applied
-        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
+        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
     raw = sqlite3.connect(db)
     raw.execute("PRAGMA user_version=99")
     raw.close()
@@ -306,13 +306,20 @@ def test_terminal_attempts_are_frozen_and_negative_results_kept(tmp_path: Path) 
             _insert_attempt(conn, run_id, task_id)
         with pytest.raises(sqlite3.IntegrityError, match="terminal"):
             writer.conn.execute("UPDATE attempts SET state='SETTLED', reservation_usd_micros=0")
-        writer.conn.execute("INSERT INTO objections VALUES ('objection_1','task:x','citation','s','{}','open',NULL)")
         writer.conn.execute(
-            "INSERT INTO claims VALUES ('claim_1', 1, ?, 't', 'observation', '{}', '{}', 'unsupported', 'R0',"
-            " 'current', NULL, 0)",
+            "INSERT INTO objections (objection_id, raised_by, kind, statement, evidence_json, status)"
+            " VALUES ('objection_1','task:x','citation','s','{}','open')"
+        )
+        writer.conn.execute(
+            "INSERT INTO claims (claim_id, revision, run_id, text, claim_type, claimed_scope_json, evidence_scope_json,"
+            " support_status, reproduction_level, status, supersedes, date_sensitive)"
+            " VALUES ('claim_1', 1, ?, 't', 'observation', '{}', '{}', 'unsupported', 'R0', 'current', NULL, 0)",
             (run_id,),
         )
-        writer.conn.execute("INSERT INTO reviews VALUES ('review_1','citation','FAIL',1,'{}','{}',NULL,0,'now')")
+        writer.conn.execute(
+            "INSERT INTO reviews (review_id, audit_kind, verdict, deterministic, independence_json, per_claim_json,"
+            " attempt_id, stale, created_at) VALUES ('review_1','citation','FAIL',0,'{}','{}',NULL,0,'now')"
+        )
         for table in ("claims", "reviews"):
             with pytest.raises(sqlite3.IntegrityError, match="never deleted"):
                 writer.conn.execute(f"DELETE FROM {table}")

@@ -1,0 +1,38 @@
+{
+ "schema_version": "0.1",
+ "lineage": {
+  "parent": null,
+  "change_summary": "initial",
+  "changed_paths": [],
+  "inherits_results": false
+ },
+ "provides": [],
+ "requested_grants": [],
+ "resources": {
+  "timeout_seconds": 10,
+  "max_turns": 1,
+  "max_output_bytes": 20000
+ },
+ "dependencies": [],
+ "evaluation": {
+  "conformance_fixtures": "tests/checks/",
+  "known_failures": "KNOWN_FAILURES.md",
+  "results": []
+ },
+ "package": {
+  "id": "agentigence/source-existence",
+  "type": "checker",
+  "version": "0.1.0",
+  "display_name": "Source existence",
+  "description": "Marks a source verified only from a settled retrieval attempt or a recorded local ingestion whose bytes hash to the source digest.",
+  "license": "Apache-2.0",
+  "maintainers": [
+   "agentigence maintainers"
+  ]
+ },
+ "execution": {
+  "kind": "deterministic_python",
+  "entry": "intelligence_harness.checks.existence",
+  "trusted_first_party": true
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "policy_id": "brief.v1",
+ "description": "docs/07 \u00a71 evidence gate: deterministic checks PASS for every supported claim; a semantic review exists for each checked claim; no supported claim with an open counterexample that has evidence; not_checked claims are listed; scope order per ADR-025 \u00a76.",
+ "rules": [
+  "deterministic_pass_for_supported",
+  "semantic_review_for_checked",
+  "no_supported_with_open_counterexample",
+  "list_not_checked",
+  "scope_order"
+ ]
+}

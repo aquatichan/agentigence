@@ -21,7 +21,7 @@ from importlib import resources
 from pathlib import Path
 from typing import IO
 
-SCHEMA_VERSION = 2  # 2: H04 task columns/tables, NOT_SENT attempts (ADR-016)
+SCHEMA_VERSION = 3  # 2: H04 task columns/tables, NOT_SENT (ADR-016); 3: H06 ledger provenance (ADR-024)
 BUSY_TIMEOUT_MS = 5000
 
 

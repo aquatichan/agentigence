@@ -76,4 +76,12 @@
   - The ledger API needs a writer check on check records.
   - The brief legend must state point 3.
 
-- Status: Proposed 2026-12-06. It is within the gate's remit and changes no owner-level scope. The owner can object.
+- Status: Proposed 2026-12-06, implemented in H06. It is within the gate's remit and changes no owner-level scope. The owner can object.
+
+## Amendment (implementation, 2026-12-06)
+
+- **Point 1, provenance.** Point 1 said a check runs as a `local_deterministic` attempt. In H06 it does not. An attempt row needs a task and a grant, and the controller's own checks have neither. Instead, `Ledger.run_checks` writes the review with `writer = controller` and the checker's package id and digest, and records a `check.recorded` event in the same transaction. Three things enforce this:
+  - a database trigger refuses `deterministic = 1` unless the writer is the controller and a checker digest is present;
+  - `Ledger.add_review` (the worker path) refuses `deterministic = True`;
+  - `compute_level` also re-checks the digest against the current allowlist.
+- **Checker digest.** It is `sha256` over the canonical manifest and the bytes of the checker's entry module. Editing the checker's code therefore revokes R2, as the table in point 7 says.

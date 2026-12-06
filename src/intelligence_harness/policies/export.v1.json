@@ -1,0 +1,11 @@
+{
+ "policy_id": "export.v1",
+ "description": "ADR-025 \u00a74-\u00a75 anchor check: every factual sentence anchored to a current claim revision; only claims planned as current appear in the body; every other claim appears in its section (I11); computation claims without an execution record are never stated as results; a document for an unresolved evidence gate says partial.",
+ "rules": [
+  "anchors",
+  "current_only_in_body",
+  "list_every_non_current_claim",
+  "no_unexecuted_computation_results",
+  "partial_header"
+ ]
+}

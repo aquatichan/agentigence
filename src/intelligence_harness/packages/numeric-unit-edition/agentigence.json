@@ -1,0 +1,38 @@
+{
+ "schema_version": "0.1",
+ "lineage": {
+  "parent": null,
+  "change_summary": "initial",
+  "changed_paths": [],
+  "inherits_results": false
+ },
+ "provides": [],
+ "requested_grants": [],
+ "resources": {
+  "timeout_seconds": 10,
+  "max_turns": 1,
+  "max_output_bytes": 20000
+ },
+ "dependencies": [],
+ "evaluation": {
+  "conformance_fixtures": "tests/checks/",
+  "known_failures": "KNOWN_FAILURES.md",
+  "results": []
+ },
+ "package": {
+  "id": "agentigence/numeric-unit-edition",
+  "type": "checker",
+  "version": "0.1.0",
+  "display_name": "Number, unit and edition check",
+  "description": "Compares stated quantities with the cited spans using an explicit unit table, and requested editions with the recorded edition.",
+  "license": "Apache-2.0",
+  "maintainers": [
+   "agentigence maintainers"
+  ]
+ },
+ "execution": {
+  "kind": "deterministic_python",
+  "entry": "intelligence_harness.checks.numeric",
+  "trusted_first_party": true
+ }
+}

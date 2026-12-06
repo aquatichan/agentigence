@@ -131,3 +131,27 @@ CREATE TABLE task_results (task_id TEXT NOT NULL REFERENCES tasks, input_revisio
   PRIMARY KEY (task_id, input_revision));
 CREATE TRIGGER task_results_no_update BEFORE UPDATE ON task_results BEGIN SELECT RAISE(ABORT,'results are immutable'); END;
 CREATE TRIGGER task_results_no_delete BEFORE DELETE ON task_results BEGIN SELECT RAISE(ABORT,'results are immutable'); END;
+-- v3 (H06, ADR-024, ADR-025): ledger provenance. Who wrote a review and with which checker decides
+-- whether it can count as a check record; sources name the record that proves their bytes.
+ALTER TABLE sources ADD COLUMN run_id TEXT REFERENCES runs;
+ALTER TABLE sources ADD COLUMN retrieval_kind TEXT CHECK (retrieval_kind IN ('attempt','ingest'));
+ALTER TABLE sources ADD COLUMN retrieval_ref TEXT;
+ALTER TABLE sources ADD COLUMN retrieval_digest TEXT;
+ALTER TABLE reviews ADD COLUMN run_id TEXT REFERENCES runs;
+ALTER TABLE reviews ADD COLUMN writer TEXT NOT NULL DEFAULT 'worker' CHECK (writer IN ('controller','worker'));
+ALTER TABLE reviews ADD COLUMN checker_id TEXT;
+ALTER TABLE reviews ADD COLUMN checker_digest TEXT;
+ALTER TABLE reviews ADD COLUMN result_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE objections ADD COLUMN run_id TEXT REFERENCES runs;
+ALTER TABLE claims ADD COLUMN depends_json TEXT NOT NULL DEFAULT '[]';
+CREATE TABLE scope_links (run_id TEXT NOT NULL REFERENCES runs, child TEXT NOT NULL, parent TEXT NOT NULL,
+  approved_by TEXT NOT NULL, PRIMARY KEY (run_id, child));
+CREATE TRIGGER reviews_deterministic_provenance BEFORE INSERT ON reviews
+  WHEN NEW.deterministic = 1 AND (NEW.writer <> 'controller' OR NEW.checker_id IS NULL OR NEW.checker_digest IS NULL)
+  BEGIN SELECT RAISE(ABORT,'a deterministic review needs the controller as writer and a checker digest (ADR-024)'); END;
+CREATE TRIGGER reviews_frozen BEFORE UPDATE ON reviews
+  WHEN NEW.review_id <> OLD.review_id OR NEW.verdict <> OLD.verdict OR NEW.deterministic <> OLD.deterministic
+    OR NEW.writer <> OLD.writer OR NEW.result_json <> OLD.result_json OR NEW.per_claim_json <> OLD.per_claim_json
+    OR NEW.stale < OLD.stale
+  BEGIN SELECT RAISE(ABORT,'reviews are immutable except for becoming stale'); END;
+ALTER TABLE sources ADD COLUMN requested_edition TEXT;

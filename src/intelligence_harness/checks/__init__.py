@@ -1,0 +1,35 @@
+"""First-party deterministic checkers (H06). Their package digests form the controller's checker allowlist."""
+
+from __future__ import annotations
+
+import json
+from importlib import resources
+from importlib.util import find_spec
+from pathlib import Path
+
+from intelligence_harness.core.canonical import digest, sha256_bytes
+
+_PACKAGES = ("locator-match", "numeric-unit-edition", "source-existence")
+
+
+def _entry_bytes(module: str) -> bytes:
+    spec = find_spec(module)
+    if spec is None or spec.origin is None:
+        raise RuntimeError(f"checker entry {module} not found")
+    return Path(spec.origin).read_bytes()
+
+
+def package_digest(manifest: dict[str, object]) -> str:
+    """Digest of the manifest and the code it runs: editing a checker revokes R2 (ADR-024 §7)."""
+    execution = manifest["execution"]
+    assert isinstance(execution, dict)
+    return digest({"manifest": manifest, "entry": sha256_bytes(_entry_bytes(str(execution["entry"])))})
+
+
+def first_party_allowlist() -> dict[str, str]:
+    out: dict[str, str] = {}
+    root = resources.files("intelligence_harness.packages")
+    for name in _PACKAGES:
+        manifest = json.loads(root.joinpath(name, "agentigence.json").read_text(encoding="utf-8"))
+        out[manifest["package"]["id"]] = package_digest(manifest)
+    return out
