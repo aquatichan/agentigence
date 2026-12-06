@@ -61,6 +61,8 @@ class NewTask:
     max_attempts: int
     obligation_id: str | None = None
     state: str = "BLOCKED"
+    budget_class: Literal["work", "verification"] = "work"
+    optional: bool = False
 
 
 class Repository:
@@ -122,8 +124,8 @@ class Repository:
         with self._w.transaction() as conn:
             conn.execute(
                 "INSERT INTO tasks (task_id, run_id, node_id, obligation_id, state, package_id, package_digest,"
-                " context_policy, max_cost_usd_micros, max_wall_seconds, max_attempts)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                " context_policy, max_cost_usd_micros, max_wall_seconds, max_attempts, budget_class, optional)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     task_id,
                     run_id,
@@ -136,6 +138,8 @@ class Repository:
                     task.max_cost_usd_micros,
                     task.max_wall_seconds,
                     task.max_attempts,
+                    task.budget_class,
+                    int(task.optional),
                 ),
             )
             events.append(
@@ -146,7 +150,7 @@ class Repository:
                 subject_id=task_id,
                 reason=reason,
                 to_state=task.state,
-                payload={"node_id": task.node_id},
+                payload={"node_id": task.node_id, "obligation_id": task.obligation_id},
             )
         return task_id
 
@@ -160,6 +164,8 @@ class Repository:
         reason: str,
         payload: dict[str, Any] | None = None,
         extra_columns: dict[str, Any] | None = None,
+        bump_lease: bool = False,
+        expect_lease_token: int | None = None,
     ) -> events.EventRecord:
         """Atomically move one row from ``from_state`` to ``to_state`` and record one event.
 
@@ -172,20 +178,29 @@ class Repository:
         illegal = set(extra) - _EXTRA_ALLOWED[table]
         if illegal:
             raise ValueError(f"columns not settable through transition on {table}: {sorted(illegal)}")
+        if (bump_lease or expect_lease_token is not None) and table != "tasks":
+            raise ValueError("lease tokens exist only on tasks")
         sets = {"state": to_state, **extra}
         assignments = ", ".join(f"{col} = ?" for col in sets)
+        if bump_lease:
+            assignments += ", lease_token = lease_token + 1"
+        where_token = "" if expect_lease_token is None else " AND lease_token = ?"
+        token_args: tuple[Any, ...] = () if expect_lease_token is None else (expect_lease_token,)
         with self._w.transaction() as conn:
             owner = conn.execute(_OWNER_SQL[table], (row_id,)).fetchone()
             if owner is None:
                 raise StaleStateError(f"{table}.{row_id}: expected state {from_state}, found <missing>")
             run_id = owner[0]
             cur = conn.execute(
-                f"UPDATE {table} SET {assignments} WHERE {pk} = ? AND state = ?",  # noqa: S608 - names are allowlisted
-                (*sets.values(), row_id, from_state),
+                f"UPDATE {table} SET {assignments} WHERE {pk} = ? AND state = ?{where_token}",  # noqa: S608 - allowlisted
+                (*sets.values(), row_id, from_state, *token_args),
             )
             if cur.rowcount != 1:
                 actual = conn.execute(f"SELECT state FROM {table} WHERE {pk} = ?", (row_id,)).fetchone()[0]  # noqa: S608
-                raise StaleStateError(f"{table}.{row_id}: expected state {from_state}, found {actual}")
+                detail = f"expected state {from_state}, found {actual}"
+                if expect_lease_token is not None and actual == from_state:
+                    detail = f"lease token {expect_lease_token} is not current"
+                raise StaleStateError(f"{table}.{row_id}: {detail}")
             return events.append(
                 conn,
                 run_id=run_id,

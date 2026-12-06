@@ -226,6 +226,7 @@
     "max_cost_usd": 0.4,
     "max_wall_seconds": 600
    },
+   "budget_class": "verification",
    "on_failure": "mark_partial",
    "predicate": "result_supports_claim",
    "role_id": "evidence_auditor",

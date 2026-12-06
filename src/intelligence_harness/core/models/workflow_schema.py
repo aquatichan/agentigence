@@ -97,6 +97,12 @@ class Node(BaseModel):
         ),
     ] = None
     budget: Budget
+    budget_class: Annotated[
+        Literal["work", "verification"] | None,
+        Field(
+            description="Implementation ADR-017 (docs/adr): which share of the run budget the node draws on. Verification nodes may use the reserved_verification_fraction. Default: verification when context_policy is zero_context, otherwise work. budget.max_cost_usd is the node total, split across its fanned-out tasks."
+        ),
+    ] = None
     on_failure: Literal["fail_run", "mark_partial", "skip_with_reason", "retry_once"]
     optional: Annotated[
         bool | None,

@@ -66,6 +66,7 @@
     "max_cost_usd": 0.6,
     "max_wall_seconds": 900
    },
+   "budget_class": "verification",
    "on_failure": "mark_partial",
    "predicate": "audit_experiment_integrity",
    "role_id": "methodology_auditor",
@@ -82,6 +83,7 @@
     "max_cost_usd": 0.4,
     "max_wall_seconds": 600
    },
+   "budget_class": "verification",
    "on_failure": "mark_partial",
    "predicate": "result_supports_claim",
    "role_id": "evidence_auditor",

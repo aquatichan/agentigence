@@ -83,7 +83,15 @@ class Writer:
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        """BEGIN IMMEDIATE ... COMMIT, rolling back on any exception."""
+        """BEGIN IMMEDIATE ... COMMIT, rolling back on any exception.
+
+        Re-entrant: inside an open transaction it joins it, and the outermost
+        block decides commit or rollback. This lets the controller compose
+        repository calls into one atomic step.
+        """
+        if self.conn.in_transaction:
+            yield self.conn
+            return
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             yield self.conn

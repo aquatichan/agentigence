@@ -115,3 +115,19 @@ CREATE TRIGGER attempts_terminal_frozen BEFORE UPDATE ON attempts
 CREATE TRIGGER claims_no_delete BEFORE DELETE ON claims BEGIN SELECT RAISE(ABORT,'claims are never deleted (I13)'); END;
 CREATE TRIGGER reviews_no_delete BEFORE DELETE ON reviews BEGIN SELECT RAISE(ABORT,'reviews are never deleted (I13)'); END;
 CREATE TRIGGER objections_no_delete BEFORE DELETE ON objections BEGIN SELECT RAISE(ABORT,'objections are never deleted (I13)'); END;
+-- ---- H04 amendments (ADR-017; review D7) ----
+-- budget_class: which share of the run budget a task draws on.
+ALTER TABLE tasks ADD COLUMN budget_class TEXT NOT NULL DEFAULT 'work' CHECK (budget_class IN ('work','verification'));
+-- optional: predefined node the human may disable at plan approval (scheduler priority).
+ALTER TABLE tasks ADD COLUMN optional INTEGER NOT NULL DEFAULT 0;
+-- UNIQUE(run_id,node_id,obligation_id) does not constrain NULL obligations; this does.
+CREATE UNIQUE INDEX tasks_node_key ON tasks(run_id, node_id, COALESCE(obligation_id, ''));
+-- run inputs by name (digest of the bytes supplied at run creation)
+CREATE TABLE run_inputs (run_id TEXT NOT NULL REFERENCES runs, name TEXT NOT NULL, digest TEXT NOT NULL,
+  PRIMARY KEY (run_id, name));
+-- committed task results, one per task per input revision (I3: COMPLETED needs a committed artifact)
+CREATE TABLE task_results (task_id TEXT NOT NULL REFERENCES tasks, input_revision INTEGER NOT NULL,
+  artifact_digest TEXT NOT NULL REFERENCES artifacts(digest), kind TEXT NOT NULL, committed_event INTEGER NOT NULL,
+  PRIMARY KEY (task_id, input_revision));
+CREATE TRIGGER task_results_no_update BEFORE UPDATE ON task_results BEGIN SELECT RAISE(ABORT,'results are immutable'); END;
+CREATE TRIGGER task_results_no_delete BEFORE DELETE ON task_results BEGIN SELECT RAISE(ABORT,'results are immutable'); END;

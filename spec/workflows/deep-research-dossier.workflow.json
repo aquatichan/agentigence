@@ -298,6 +298,7 @@
     "max_cost_usd": 1.0,
     "max_wall_seconds": 900
    },
+   "budget_class": "verification",
    "on_failure": "mark_partial",
    "predicate": "passage_supports_claim",
    "role_id": "evidence_auditor",
@@ -313,6 +314,7 @@
     "max_cost_usd": 0.8,
     "max_wall_seconds": 900
    },
+   "budget_class": "verification",
    "on_failure": "mark_partial",
    "predicate": "find_counterexample",
    "role_id": "counterexample_reviewer",
