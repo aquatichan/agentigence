@@ -20,14 +20,14 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from intelligence_harness.control.controller import UNTRUSTED_LABEL, Controller, _iso
 from intelligence_harness.control.states import RUN_ACCEPTS_LEASES
 from intelligence_harness.core.canonical import canonical_json, sha256_bytes
 from intelligence_harness.core.ids import new_id
-from intelligence_harness.providers.base import NotSent, Receiver, Response, Uncertain
+from intelligence_harness.providers.base import NotSent, Receiver, Response
 from intelligence_harness.store import events
 
 from . import netguard
@@ -52,7 +52,6 @@ class EffectRequest:
     effect: str  # grant effect kind, e.g. "model_call"
     request: bytes
     max_cost_usd_micros: int
-    flow_label: dict[str, Any]
     effect_class: str = "billable_read"
 
 
@@ -82,20 +81,23 @@ def effect_id(run_id: str, task_id: str, input_revision: int, call_seq: int, epo
     return sha256_bytes(canonical_json([run_id, task_id, input_revision, call_seq, epoch]))
 
 
-@dataclass
 class EffectPort:
-    """What a worker holds: a handle bound to one task execution. It numbers calls (``call_seq``)."""
+    """What a worker holds: one method, ``call``, bound to one task execution. It numbers the calls
+    (``call_seq``). It keeps no reference to the broker or controller as an attribute, so worker code does not
+    get the writer connection by accident (H05 review M3). Deliberate introspection can still reach it; ADR-020."""
 
-    broker: Broker
-    task_id: str
-    lease_token: int
-    _seq: int = field(default=0)
+    __slots__ = ("call",)
 
-    def call(self, request: EffectRequest, grant_id: str | None = None) -> EffectResult:
-        seq = self._seq
-        self._seq += 1
-        gid = grant_id or self.broker.grant_for(self.task_id, request.receiver, request.effect)
-        return self.broker.effect(gid, self.task_id, self.lease_token, request, call_seq=seq)
+    def __init__(self, broker: Broker, task_id: str, lease_token: int, input_revision: int) -> None:
+        seq = [0]
+
+        def call(request: EffectRequest) -> EffectResult:
+            n = seq[0]
+            seq[0] += 1
+            gid = broker.grant_for(task_id, request.receiver, request.effect)
+            return broker.effect(gid, task_id, lease_token, request, call_seq=n, input_revision=input_revision)
+
+        self.call = call
 
 
 class Broker:
@@ -126,13 +128,13 @@ class Broker:
     # ------------------------------------------------------------------ helpers
 
     def port(self, task_id: str, lease_token: int) -> EffectPort:
-        return EffectPort(self, task_id, lease_token)
+        return EffectPort(self, task_id, lease_token, int(self.c._task(task_id)["input_revision"]))
 
     def grant_for(self, task_id: str, receiver: str, effect: str) -> str:
         row = self.c.conn.execute(
             "SELECT grant_id FROM grants WHERE principal = ? AND audience = ? AND effect = ? AND revoked_at IS NULL"
-            " ORDER BY grant_id DESC LIMIT 1",
-            (task_id, receiver, effect),
+            " AND uses_remaining > 0 AND expires_at > ? ORDER BY grant_id DESC LIMIT 1",
+            (task_id, receiver, effect, _iso(self.c.clock())),
         ).fetchone()
         if row is None:
             raise Refused(f"no grant for {effect} on {receiver}")
@@ -161,9 +163,12 @@ class Broker:
         ).fetchone()
         return row is not None
 
-    def _fence(self, task: Any, lease_token: int) -> str | None:
+    def _fence(self, task: Any, lease_token: int, input_revision: int | None = None) -> str | None:
+        """ADR-023 §5. Checked at entry and again inside every admission transaction."""
         if not self.rules.fence_lease:
             return None
+        if input_revision is not None and int(task["input_revision"]) != input_revision:
+            return "stale_revision: the task's inputs changed"
         if task["state"] != "RUNNING":
             return f"stale_lease: task is {task['state']}"
         if int(task["lease_token"]) != lease_token:
@@ -177,18 +182,26 @@ class Broker:
     # ------------------------------------------------------------------ the protocol
 
     def effect(
-        self, grant_id: str, task_id: str, lease_token: int, req: EffectRequest, *, call_seq: int
+        self,
+        grant_id: str,
+        task_id: str,
+        lease_token: int,
+        req: EffectRequest,
+        *,
+        call_seq: int,
+        input_revision: int | None = None,
     ) -> EffectResult:
         task = self.c._task(task_id)
         run_id = str(task["run_id"])
-        why = self._fence(task, lease_token)
+        why = self._fence(task, lease_token, input_revision)
         if why is not None:
             raise self._refuse(run_id, task_id, why, {"call_seq": call_seq})
         receiver = self.receivers.get(req.receiver)
         if receiver is None:
             raise self._refuse(run_id, task_id, f"unknown receiver {req.receiver}")
-        revision = int(task["input_revision"])
-        digest = sha256_bytes(req.request)
+        revision = int(task["input_revision"]) if input_revision is None else input_revision
+        # The digest binds receiver and effect too, so a replay can never return another receiver's answer.
+        digest = sha256_bytes(canonical_json([req.receiver, req.effect, sha256_bytes(req.request)]))
         epoch, not_sent, rate_limited = 0, 0, 0
         while True:
             eid = effect_id(run_id, task_id, revision, call_seq, epoch)
@@ -266,13 +279,17 @@ class Broker:
         """Admission in one transaction. Returns (attempt_id, refusal reason)."""
         conn = self.c.conn
         now = events.utc_now()
+        live = self.c._task(task["task_id"])
+        fenced = self._fence(live, lease_token, int(task["input_revision"]))
+        if fenced is not None:
+            return None, fenced
         grant = conn.execute("SELECT * FROM grants WHERE grant_id = ?", (grant_id,)).fetchone()
         run = self.c.repo.run_row(run_id)
         reason = None
         if grant is None:
             return None, "unknown grant"
         destinations = set(json.loads(grant["destinations_json"]))
-        permitted = set(req.flow_label.get("permitted_destinations", []))
+        permitted = self.c.permitted_destinations(run_id)
         if grant["principal"] != task["task_id"]:
             reason = "grant principal is not this task"
         elif grant["audience"] != receiver.name or grant["effect"] != req.effect:
@@ -284,7 +301,7 @@ class Broker:
         elif int(grant["issued_policy_revision"]) != int(run["policy_revision"]):
             reason = "grant issued under an older policy revision"
         elif receiver.destination not in destinations or receiver.destination not in permitted:
-            reason = f"flow: destination {receiver.destination} not permitted by grant and data label"
+            reason = f"flow: destination {receiver.destination} not permitted by both the grant and the run's data"
         elif req.max_cost_usd_micros <= 0:
             reason = "uncapped or zero-cost reservation refused"
         elif self.rules.check_budget:
@@ -371,6 +388,8 @@ class Broker:
         with self.c._txn():
             attempt_id, reason = self._admit(run_id, task, grant_id, receiver, req, eid, digest, lease_token)
         if attempt_id is None:
+            if reason and reason.startswith(("stale_", "run is")):
+                raise self._refuse(run_id, task["task_id"], reason)
             raise Refused(reason or "refused")
         self.fault("K2")
         if self.rules.commit_dispatch_before_send:
@@ -378,15 +397,17 @@ class Broker:
                 self._transition(attempt_id, "RESERVED", "DISPATCHED", "dispatch committed before send")
             self.fault("K3")
         try:
-            with netguard.broker_dispatch():
+            with netguard._broker_dispatch():
                 response = receiver.invoke(eid, req.request)
         except NotSent as exc:
             with self.c._txn():
                 if not self.rules.commit_dispatch_before_send:
                     self._transition(attempt_id, "RESERVED", "DISPATCHED", "dispatch recorded after send (ablated)")
-                self._transition(attempt_id, "DISPATCHED", "NOT_SENT", f"never sent: {exc}", settled_usd_micros=0)
+                if not self._lost(attempt_id, "a pre-send failure"):
+                    self._transition(attempt_id, "DISPATCHED", "NOT_SENT", f"never sent: {exc}", settled_usd_micros=0)
+                    self._refund_use(grant_id)
             return "not_sent"
-        except Uncertain as exc:
+        except Exception as exc:  # anything not proven pre-send may have been delivered (H05 review M5)
             if not self.rules.commit_dispatch_before_send:
                 with self.c._txn():
                     self._transition(attempt_id, "RESERVED", "DISPATCHED", "dispatch recorded after send (ablated)")
@@ -398,14 +419,36 @@ class Broker:
                 self._transition(attempt_id, "RESERVED", "DISPATCHED", "dispatch recorded after send (ablated)")
         self.fault("K5")
         if response.status in RETRYABLE_STATUS:
-            return self._rate_limited(attempt_id, response)
+            return self._rate_limited(attempt_id, response, grant_id)
         if response.status >= 500:
             if not self._uncertain(task["task_id"], attempt_id, f"HTTP {response.status}: work may have been done"):
                 return "not_sent"
             raise EffectUncertain(f"HTTP {response.status}")
         return self._settle(task["task_id"], attempt_id, eid, response)
 
+    def _lost(self, attempt_id: str, what: str) -> bool:
+        """True if the attempt left DISPATCHED while the call was in flight (the lease was lost and the controller
+        settled it as ambiguous, ADR-023 §3). The late outcome is recorded as an event and changes nothing."""
+        row = self.c.conn.execute("SELECT state, effect_id, task_id FROM attempts WHERE attempt_id = ?", (attempt_id,))
+        current = row.fetchone()
+        if current["state"] == "DISPATCHED":
+            return False
+        events.append(
+            self.c.conn,
+            run_id=self.c._task(current["task_id"])["run_id"],
+            type="effect.late_outcome",
+            actor="broker",
+            subject_id=attempt_id,
+            reason=f"{what} arrived after the attempt became {current['state']}; ledger unchanged",
+        )
+        return True
+
+    def _refund_use(self, grant_id: str) -> None:
+        """A call that provably did no work (NOT_SENT, 429/529 at 0) does not use up the grant (H05 review M4)."""
+        self.c.conn.execute("UPDATE grants SET uses_remaining = uses_remaining + 1 WHERE grant_id = ?", (grant_id,))
+
     def _settle(self, task_id: str, attempt_id: str, eid: str, response: Response) -> EffectResult:
+        """Persist the response and settle in ONE transaction (ADR-023 §3, K5)."""
         usage = {**response.usage, "http_status": response.status}
         with self.c._txn() as conn:
             digest = self.c.artifacts.put(
@@ -416,18 +459,22 @@ class Broker:
                 produced_by_attempt=attempt_id,
                 flow_label=UNTRUSTED_LABEL,
             )
-            self._transition(attempt_id, "DISPATCHED", "ACKNOWLEDGED", f"HTTP {response.status} received")
-            self._transition(
-                attempt_id,
-                "ACKNOWLEDGED",
-                "SETTLED",
-                "response persisted and settled",
-                settled_usd_micros=response.cost_usd_micros,
-                usage_json=json.dumps(usage, sort_keys=True),
-                response_artifact=digest,
-                provider_request_id=response.request_id,
-                model_json=json.dumps(response.model, sort_keys=True) if response.model else None,
-            )
+            lost = self._lost(attempt_id, f"HTTP {response.status} response (artifact {digest})")
+            if not lost:
+                self._transition(attempt_id, "DISPATCHED", "ACKNOWLEDGED", f"HTTP {response.status} received")
+                self._transition(
+                    attempt_id,
+                    "ACKNOWLEDGED",
+                    "SETTLED",
+                    "response persisted and settled",
+                    settled_usd_micros=response.cost_usd_micros,
+                    usage_json=json.dumps(usage, sort_keys=True),
+                    response_artifact=digest,
+                    provider_request_id=response.request_id,
+                    model_json=json.dumps(response.model, sort_keys=True) if response.model else None,
+                )
+        if lost:
+            raise Refused("stale_lease: the lease was lost while the call was in flight; response recorded only")
         return EffectResult(
             attempt_id=attempt_id,
             effect_id=eid,
@@ -438,8 +485,11 @@ class Broker:
             replayed=False,
         )
 
-    def _rate_limited(self, attempt_id: str, response: Response) -> str:
+    def _rate_limited(self, attempt_id: str, response: Response, grant_id: str) -> str:
         with self.c._txn():
+            if self._lost(attempt_id, f"HTTP {response.status}"):
+                return "rate_limited"
+            self._refund_use(grant_id)
             self._transition(attempt_id, "DISPATCHED", "ACKNOWLEDGED", f"HTTP {response.status} received")
             self._transition(
                 attempt_id,
@@ -454,6 +504,8 @@ class Broker:
     def _uncertain(self, task_id: str, attempt_id: str, reason: str) -> bool:
         """Record an ambiguous outcome. Returns False only under the ablated rule."""
         with self.c._txn():
+            if self._lost(attempt_id, "an ambiguous outcome"):
+                return True
             if not self.rules.timeout_is_uncertain:  # ablation: the classic bug of treating a timeout as not sent
                 self._transition(attempt_id, "DISPATCHED", "NOT_SENT", f"{reason} (ablated)", settled_usd_micros=0)
                 return False

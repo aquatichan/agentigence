@@ -57,6 +57,7 @@ def run_local(
             with netguard.worker_context(lease.task_id, on_block=_collector(blocked)):
                 result = worker.execute(lease.envelope, reader, port)
         except EffectUncertain:
+            _record_blocked(controller, run_id, lease.task_id, blocked)
             continue  # the broker already moved the task to UNCERTAIN; a human decides (ADR-023 §4)
         except Exception as exc:  # a worker crash is a task failure, never a controller crash
             _record_blocked(controller, run_id, lease.task_id, blocked)

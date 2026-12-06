@@ -30,7 +30,7 @@ from intelligence_harness.control.controller import Controller
 from intelligence_harness.control.recovery import recover
 from intelligence_harness.control.runner import run_local
 from intelligence_harness.providers.mock import MockReceiver
-from tests.broker.support import ONE_NODE, CallingWorker, grants
+from tests.broker.support import ONE_NODE, SEND_TO_MOCK, CallingWorker, grants
 from tests.control.support import make_run, node, workflow
 
 
@@ -87,7 +87,7 @@ def run_cell(tmp_path: Path, point: str, *, rules: Rules | None = None, wf: byte
     fault = _crash_once(point, target_call=1) if point in {"K1", "K2", "K3", "K5"} else None
 
     c = Controller(tmp_path, grant_templates=grants)
-    run_id = make_run(c, wf)
+    run_id = make_run(c, wf, input_destinations=SEND_TO_MOCK)
     c.start(run_id)
     broker = Broker(c, [receiver], rules=rules, fault=fault, sleep=lambda _s: None)
     if point == "T":
@@ -194,8 +194,8 @@ ABLATIONS = {
     # an UNCERTAIN task from re-executing until a human decides. Kept as an always-on guard, not an
     # ablatable rule (ADR-005 rule list in docs/handoffs/H05-report.md).
     "refuse_unresolved_redispatch": None,
-    "fence_lease": None,  # exercised in test_broker.py::test_stale_lease_cannot_spend
-    "check_budget": None,  # exercised in test_broker.py budget tests
+    "fence_lease": None,  # ablated in test_review_h05.py::test_m1_cancel_during_backoff_stops_the_retry
+    "check_budget": None,  # ablated in test_review_h05.py::test_t_fm_5_check_budget_is_load_bearing
 }
 
 
@@ -204,8 +204,5 @@ def test_t_fm_5_every_rule_is_load_bearing(tmp_path: Path, rule: str) -> None:
     point = ABLATIONS[rule]
     assert point is not None
     rules = Rules(**{rule: False})
-    try:
-        out = run_cell(tmp_path, point, rules=rules)
-    except Exception:
-        return
+    out = run_cell(tmp_path, point, rules=rules)
     assert check(out) != [], f"removing {rule} changed nothing in cell {point}; ADR-005 says remove the rule"

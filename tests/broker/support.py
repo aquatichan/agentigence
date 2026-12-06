@@ -13,12 +13,7 @@ from intelligence_harness.providers.mock import MockReceiver
 from intelligence_harness.store.artifacts import ArtifactReader
 from tests.control.support import make_run, node, result, workflow
 
-LABEL = {
-    "project_id": "local",
-    "visibility": "private",
-    "permitted_destinations": ["local", "provider:mock"],
-    "tainted_by_untrusted": False,
-}
+SEND_TO_MOCK = {"doc": ["provider:mock"]}
 RESERVE = 20_000  # micros reserved per call; the mock bills 10_000
 
 
@@ -40,7 +35,6 @@ def request(i: int, payload: bytes | None = None) -> EffectRequest:
         effect="model_call",
         request=payload or f"call {i}".encode(),
         max_cost_usd_micros=RESERVE,
-        flow_label=LABEL,
     )
 
 
@@ -72,12 +66,16 @@ OPEN: list[Controller] = []  # closed after each test by tests/broker/conftest.p
 
 
 def setup(
-    tmp_path: Path, receiver: MockReceiver | None = None, wf: bytes = ONE_NODE, **broker_kw: Any
+    tmp_path: Path,
+    receiver: MockReceiver | None = None,
+    wf: bytes = ONE_NODE,
+    destinations: dict[str, list[str]] | None = SEND_TO_MOCK,
+    **broker_kw: Any,
 ) -> tuple[Controller, Broker, MockReceiver, str]:
     rec = receiver or MockReceiver()
     c = Controller(tmp_path, grant_templates=grants)
     OPEN.append(c)
     b = Broker(c, [rec], sleep=lambda _s: None, **broker_kw)
-    r = make_run(c, wf)
+    r = make_run(c, wf, input_destinations=destinations)
     c.start(r)
     return c, b, rec, r

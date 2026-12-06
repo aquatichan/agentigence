@@ -1,23 +1,25 @@
 """Direct network I/O from worker code is refused (I4, T-INV-4).
 
-Workers run in the controller's process in v0.1 (ADR-020). While a worker
-executes, a context flag is set. An audit hook refuses socket connects and DNS
-lookups under that flag unless the broker itself is dispatching. This is a
-guard against mistakes and naive prompt-injected tool code, not a sandbox: code
-that uses ctypes or spawns a process can get around an audit hook. ADR-020
-records that limit and the trigger for moving to worker processes.
+Workers run in the controller's process, one at a time (ADR-020). While a worker
+executes, a process-wide flag is set, so threads and executors the worker starts
+are covered too. An audit hook refuses socket connects and DNS lookups under that
+flag unless the broker itself is dispatching.
+
+Limits, stated plainly: this is a guard against mistakes and naive injected tool
+code, not a sandbox. Code that uses ctypes, spawns a process, or deliberately
+reaches into this module can get around it. While the broker dispatches, a thread
+the worker left running could connect too. ADR-020 records these limits and the
+trigger for moving to worker processes (executable third-party packages).
 """
 
 from __future__ import annotations
 
 import sys
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from contextvars import ContextVar
 from typing import Any
 
-_IN_WORKER: ContextVar[str | None] = ContextVar("ih_in_worker", default=None)
-_IN_BROKER: ContextVar[bool] = ContextVar("ih_in_broker", default=False)
 _EVENTS = frozenset(
     {
         "socket.connect",
@@ -29,8 +31,8 @@ _EVENTS = frozenset(
         "socket.getnameinfo",
     }
 )
-_installed = False
-_on_block: list[Callable[[str, str], None]] = []
+_lock = threading.Lock()
+_state: dict[str, Any] = {"worker": None, "broker_depth": 0, "on_block": None, "installed": False}
 
 
 class DirectNetworkRefused(PermissionError):
@@ -40,39 +42,41 @@ class DirectNetworkRefused(PermissionError):
 def _hook(event: str, args: tuple[Any, ...]) -> None:
     if event not in _EVENTS:
         return
-    task_id = _IN_WORKER.get()
-    if task_id is None or _IN_BROKER.get():
+    task_id = _state["worker"]
+    if task_id is None or _state["broker_depth"] > 0:
         return
-    for cb in list(_on_block):
+    cb: Callable[[str, str], None] | None = _state["on_block"]
+    if cb is not None:
         cb(task_id, event)
     raise DirectNetworkRefused(f"task {task_id}: direct network access ({event}) is refused; use the broker")
 
 
-def install() -> None:
-    global _installed
-    if not _installed:
-        sys.addaudithook(_hook)  # cannot be removed; inert outside worker context
-        _installed = True
+def worker_active() -> bool:
+    return _state["worker"] is not None
 
 
 @contextmanager
 def worker_context(task_id: str, on_block: Callable[[str, str], None] | None = None) -> Iterator[None]:
-    install()
-    token = _IN_WORKER.set(task_id)
-    if on_block is not None:
-        _on_block.append(on_block)
+    with _lock:
+        if not _state["installed"]:
+            sys.addaudithook(_hook)  # cannot be removed; inert outside a worker context
+            _state["installed"] = True
+        if _state["worker"] is not None:
+            raise RuntimeError("workers run one at a time in v0.1 (ADR-020)")
+        _state["worker"], _state["on_block"] = task_id, on_block
     try:
         yield
     finally:
-        if on_block is not None:
-            _on_block.remove(on_block)
-        _IN_WORKER.reset(token)
+        with _lock:
+            _state["worker"], _state["on_block"] = None, None
 
 
 @contextmanager
-def broker_dispatch() -> Iterator[None]:
-    token = _IN_BROKER.set(True)
+def _broker_dispatch() -> Iterator[None]:
+    with _lock:
+        _state["broker_depth"] += 1
     try:
         yield
     finally:
-        _IN_BROKER.reset(token)
+        with _lock:
+            _state["broker_depth"] -= 1

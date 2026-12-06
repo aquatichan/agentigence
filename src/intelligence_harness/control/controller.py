@@ -207,9 +207,15 @@ class Controller:
         *,
         budget_usd: float | None = None,
         mode: Literal["simulation", "replay", "fresh_live"] = "simulation",
+        input_destinations: Mapping[str, list[str]] | None = None,
     ) -> str:
-        """Compile and create a run atomically. Raises CompileError (exit 2) on any invalid input."""
+        """Compile and create a run atomically. Raises CompileError (exit 2) on any invalid input.
+
+        ``input_destinations`` says where each input's data may be sent (docs/12 flow labels). The default is
+        ``["local"]``: nothing leaves the machine unless the user says so. Until taint propagation exists
+        (T-FLOW-2/3, H13), the broker applies the intersection over all inputs to every task of the run."""
         graph = compile_workflow(workflow_bytes, lock_bytes)
+        destinations = {n: sorted(set((input_destinations or {}).get(n, ["local"])) | {"local"}) for n in inputs}
         missing = sorted(graph.required_inputs - set(inputs))
         unknown = sorted(set(inputs) - graph.required_inputs - graph.optional_inputs)
         if missing or unknown:
@@ -236,7 +242,10 @@ class Controller:
                 actor=self.repo.actor,
                 subject_id=run_id,
                 reason="inputs pinned by digest",
-                payload={"inputs": {n: sha256_bytes(d) for n, d in sorted(inputs.items())}},
+                payload={
+                    "inputs": {n: sha256_bytes(d) for n, d in sorted(inputs.items())},
+                    "destinations": destinations,
+                },
             )
             self._graphs[run_id] = graph
             for nid in graph.order:
@@ -460,6 +469,18 @@ class Controller:
         )
         return True
 
+    def permitted_destinations(self, run_id: str) -> set[str]:
+        """Where this run's data may go: the intersection over all inputs (conservative until taint tracking)."""
+        row = self.conn.execute(
+            "SELECT payload_json FROM events WHERE run_id = ? AND type = 'run.inputs_recorded' ORDER BY seq LIMIT 1",
+            (run_id,),
+        ).fetchone()
+        per_input = json.loads(row["payload_json"]).get("destinations", {}) if row else {}
+        allowed: set[str] | None = None
+        for dests in per_input.values():
+            allowed = set(dests) if allowed is None else allowed & set(dests)
+        return allowed if allowed is not None else {"local"}
+
     def uncertain_effects(self, run_id: str) -> list[dict[str, Any]]:
         """What `ih uncertain <run>` shows: every unresolved effect and its charge."""
         rows = self.conn.execute(
@@ -472,6 +493,7 @@ class Controller:
         return [dict(r) for r in rows]
 
     def decide_uncertain(self, task_id: str, decision: Literal["redispatch", "fail"], approver: str) -> None:
+        self._human_only("decide_uncertain")
         """A human resolves an UNCERTAIN task (ADR-023 §4). Re-dispatch advances the epoch of each unresolved
         effect, so the broker sends it again under a new id; settled calls replay from the ledger."""
         task = self._task(task_id)
@@ -484,17 +506,11 @@ class Controller:
         with self._txn() as conn:
             if decision == "redispatch":
                 for a in conn.execute(
-                    "SELECT attempt_id, effect_id, reservation_usd_micros FROM attempts WHERE task_id = ?"
+                    "SELECT attempt_id, effect_id, state, reservation_usd_micros FROM attempts WHERE task_id = ?"
                     " AND state IN ('UNCERTAIN','UNRESOLVABLE') ORDER BY rowid",
                     (task_id,),
                 ).fetchall():
-                    if (
-                        a["attempt_id"]
-                        and conn.execute(
-                            "SELECT state FROM attempts WHERE attempt_id = ?", (a["attempt_id"],)
-                        ).fetchone()[0]
-                        == "UNCERTAIN"
-                    ):
+                    if a["state"] == "UNCERTAIN":
                         self.repo.transition(
                             "attempts",
                             a["attempt_id"],
@@ -520,6 +536,40 @@ class Controller:
                 )
             else:
                 self._task_transition(task_id, "FAILED", f"given up by {approver}")
+                node = self.graph(run_id).nodes[task["node_id"]]
+                if node.on_failure == "fail_run":
+                    self._fail_run(run_id, f"node {node.id} given up by {approver} and is fail_run")
+            self._resume_after_human(run_id)
+        self.tick(run_id)
+
+    @staticmethod
+    def _human_only(what: str) -> None:
+        from intelligence_harness.broker import netguard
+
+        if netguard.worker_active():
+            raise ControllerError(f"{what} cannot be called from worker code")
+
+    def decide_review(self, task_id: str, decision: Literal["rerun", "fail"], approver: str) -> None:
+        """Resolve a REVIEW_REQUIRED task (a request changed on replay, ADR-015). ``rerun`` starts a new input
+        revision, so every call gets a new identity and is paid for again; ``fail`` gives up on the task."""
+        self._human_only("decide_review")
+        task = self._task(task_id)
+        if task["state"] != "REVIEW_REQUIRED":
+            raise ControllerError(f"task is {task['state']}, not REVIEW_REQUIRED")
+        if not approver.strip() or approver.startswith(("task:", "controller", "broker")):
+            raise ControllerError(f"approver {approver!r} is not a valid human identity")
+        run_id = task["run_id"]
+        with self._txn():
+            if decision == "rerun":
+                self._task_transition(
+                    task_id,
+                    "READY",
+                    f"re-run under a new input revision, approved by {approver}",
+                    bump_lease=True,
+                    extra={"lease_holder": None, "input_revision": int(task["input_revision"]) + 1},
+                )
+            else:
+                self._task_transition(task_id, "FAILED", f"given up by {approver} after review")
                 node = self.graph(run_id).nodes[task["node_id"]]
                 if node.on_failure == "fail_run":
                     self._fail_run(run_id, f"node {node.id} given up by {approver} and is fail_run")
@@ -619,8 +669,9 @@ class Controller:
         node = self.graph(task["run_id"]).nodes[task["node_id"]]
         for spec in self.grant_templates(node):
             exists = self.conn.execute(
-                "SELECT 1 FROM grants WHERE principal = ? AND audience = ? AND effect = ? AND revoked_at IS NULL",
-                (task["task_id"], spec["audience"], spec["effect"]),
+                "SELECT 1 FROM grants WHERE principal = ? AND audience = ? AND effect = ? AND revoked_at IS NULL"
+                " AND uses_remaining > 0 AND expires_at > ?",
+                (task["task_id"], spec["audience"], spec["effect"], _iso(self.clock())),
             ).fetchone()
             if exists is None:
                 self.issue_grant(task["task_id"], **spec)
@@ -693,9 +744,40 @@ class Controller:
             )
         return ids
 
+    def _settle_ambiguous(self, task_id: str, reason: str) -> list[str]:
+        """ADR-023 §3 on lease loss: DISPATCHED -> UNCERTAIN, and UNCERTAIN -> UNRESOLVABLE where the receiver has
+        no lookup (all v0.1 receivers). Returns the attempts that were DISPATCHED."""
+        dispatched = []
+        for a in self.conn.execute(
+            "SELECT attempt_id, state, receiver_dedup_json FROM attempts WHERE task_id = ?"
+            " AND state IN ('DISPATCHED','UNCERTAIN') ORDER BY rowid",
+            (task_id,),
+        ).fetchall():
+            state = a["state"]
+            if state == "DISPATCHED":
+                dispatched.append(a["attempt_id"])
+                self.repo.transition(
+                    "attempts",
+                    a["attempt_id"],
+                    from_state="DISPATCHED",
+                    to_state="UNCERTAIN",
+                    reason=f"{reason}; dispatched with no recorded outcome",
+                )
+                state = "UNCERTAIN"
+            if not json.loads(a["receiver_dedup_json"]).get("supports_lookup", False):
+                self.repo.transition(
+                    "attempts",
+                    a["attempt_id"],
+                    from_state=state,
+                    to_state="UNRESOLVABLE",
+                    reason="no lookup available; charged at reservation",
+                )
+        return dispatched
+
     def _release(self, task_id: str, reason: str) -> str:
         """Return a leased or running task to READY, or to UNCERTAIN when an attempt may have reached a receiver."""
         self._void_reservations(task_id, reason)
+        self._settle_ambiguous(task_id, reason)
         if self._ambiguous_attempts(task_id):
             self._task_transition(task_id, "UNCERTAIN", f"{reason}; an effect may have been sent", bump_lease=True)
             return "UNCERTAIN"
@@ -944,7 +1026,8 @@ class Controller:
         ttl_seconds: int = 3600,
     ) -> str:
         """Grants are issued only by the controller, to one task (docs/12 §3). Workers never hold credentials."""
-        if effect in {"approve_gate", "publish"}:
+        self._human_only("issue_grant")
+        if effect in {"approve_gate", "publish", "perform_external_action", "mutate_shared_state"}:
             raise ControllerError(f"{effect} is never granted to a worker")
         task = self._task(task_id)
         run = self.repo.run_row(task["run_id"])
@@ -1007,6 +1090,7 @@ class Controller:
     ) -> None:
         """Human approval: approved obligations become tasks on the next tick; the rest are rejected or stay
         pending (and are listed as not dispatched)."""
+        self._human_only("approve_obligations")
         if self.run_state(run_id) != "AWAITING_OBLIGATION_APPROVAL":
             raise RunStateError(f"run is {self.run_state(run_id)}, not awaiting approval")
         holders = {

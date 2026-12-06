@@ -12,7 +12,6 @@ The report is stored as an event payload, so the next reader sees it too.
 
 from __future__ import annotations
 
-import json
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -55,42 +54,29 @@ def recover(controller: Controller, run_id: str) -> RecoveryReport:
         for task in controller.tasks(run_id):
             if task["state"] == "COMPLETED":
                 report.completed_untouched += 1
+            if task["state"] == "UNCERTAIN":
+                # A lease was lost while a call was in flight (ADR-023 §3): settle what is still ambiguous.
+                report.attempts_marked_uncertain += controller._settle_ambiguous(task["task_id"], "recovery")
+                continue
             if task["state"] not in ("LEASED", "RUNNING"):
                 continue
-            for attempt in txn.execute(
-                "SELECT attempt_id FROM attempts WHERE task_id = ? AND state = 'DISPATCHED'", (task["task_id"],)
-            ).fetchall():
-                controller.repo.transition(
-                    "attempts",
-                    attempt["attempt_id"],
-                    from_state="DISPATCHED",
-                    to_state="UNCERTAIN",
-                    reason="controller restarted after dispatch with no recorded outcome",
+            for column, state in (("reservations_voided", "RESERVED"), ("attempts_marked_uncertain", "DISPATCHED")):
+                getattr(report, column).extend(
+                    r["attempt_id"]
+                    for r in txn.execute(
+                        "SELECT attempt_id FROM attempts WHERE task_id = ? AND state = ?", (task["task_id"], state)
+                    )
                 )
-                report.attempts_marked_uncertain.append(attempt["attempt_id"])
-            report.reservations_voided += [
-                r["attempt_id"]
-                for r in txn.execute(
-                    "SELECT attempt_id FROM attempts WHERE task_id = ? AND state = 'RESERVED'", (task["task_id"],)
-                )
-            ]
             outcome = controller._release(task["task_id"], "controller restarted; previous lease void")
             (report.marked_uncertain if outcome == "UNCERTAIN" else report.reset_to_ready).append(task["task_id"])
-        # ADR-016 §4 / ADR-023: an UNCERTAIN effect on a receiver without lookup can never be resolved.
-        for a in txn.execute(
-            "SELECT a.attempt_id, a.receiver_dedup_json FROM attempts a JOIN tasks t ON t.task_id = a.task_id"
-            " WHERE t.run_id = ? AND a.state = 'UNCERTAIN' ORDER BY a.rowid",
-            (run_id,),
-        ).fetchall():
-            if not json.loads(a["receiver_dedup_json"]).get("supports_lookup", False):
-                controller.repo.transition(
-                    "attempts",
-                    a["attempt_id"],
-                    from_state="UNCERTAIN",
-                    to_state="UNRESOLVABLE",
-                    reason="no lookup available; charged at reservation",
-                )
-                report.attempts_unresolvable.append(a["attempt_id"])
+        report.attempts_unresolvable = [
+            r["attempt_id"]
+            for r in txn.execute(
+                "SELECT a.attempt_id FROM attempts a JOIN tasks t ON t.task_id = a.task_id"
+                " WHERE t.run_id = ? AND a.state = 'UNRESOLVABLE' ORDER BY a.rowid",
+                (run_id,),
+            )
+        ]
         digests = [
             r[0]
             for r in txn.execute(

@@ -14,14 +14,14 @@ Last updated: 2026-12-06.
 | Spec patch ADR-015..018 | 017 and 018 applied in H04 | [ADRs](docs/adr/README.md) | 015 and 016 apply in H05 |
 | H04 Controller | Done, reviewed | [report](docs/handoffs/H04-report.md), [review](docs/reviews/2026-12-06-H04-review.md) | 11 findings fixed with regression tests; review was same-family |
 | G1 effect-recovery spec | Done | [ADR-023](docs/adr/ADR-023-effect-recovery-table.md) | Crash table K1–K8, identity epochs, UNRESOLVABLE → NEEDS_APPROVAL |
-| H05-slim Broker | Next | | Implements ADR-015/016/023 |
+| H05-slim Broker | Done, reviewed | [report](docs/handoffs/H05-report.md), [review](docs/reviews/2026-12-06-H05-review.md) | Fault subset K1–K6 + timeout + branch/join; every kept broker rule shown load-bearing |
 | H06 Ledger, checks, gates (R0–R2) | Not started | | Gated by G2 (export, scope) and G3 (R0–R2 predicates) |
 | H07, H07b, H08, H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
 | H03 Task pack | Not started | | Needs a second human labeller |
 
 ## Last verified test run
 
-Run 2026-12-06 after the H04 review fixes, Python 3.13, inside `unshare -rn` (no network): 149 passed. ruff, ruff format and mypy --strict (src and tests) are clean. GitHub CI result for this commit: see the Actions tab.
+Run 2026-12-06 after the H05 review fixes, Python 3.13, inside `unshare -rn` (no network): 209 passed. ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes.
 
 ## What changed after the external review (2026-12-06)
 
@@ -41,5 +41,4 @@ Run 2026-12-06 after the H04 review fixes, Python 3.13, inside `unshare -rn` (no
 
 ## Next steps
 
-1. H05-slim: effect ledger with ADR-015/016, grants, mock receivers, and the fault subset K1–K6 × R-b/R-d.
-2. H06: claim ledger, deterministic checks, R0–R2, gate engine (replaces the "gates not evaluated → PARTIAL" placeholder).
+1. H06: claim ledger, deterministic checks, R0–R2, gate engine (replaces the "gates not evaluated → PARTIAL" placeholder).

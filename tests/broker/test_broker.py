@@ -16,7 +16,7 @@ from intelligence_harness.providers.base import ReceiverDedup
 from intelligence_harness.providers.mock import MockReceiver
 from tests.control.support import node, states_by_node, workflow
 
-from .support import LABEL, RESERVE, CallingWorker, request, setup
+from .support import RESERVE, CallingWorker, request, setup
 
 
 def attempts(c: Any) -> list[tuple[str, int | None]]:
@@ -44,7 +44,7 @@ def test_t_bud_1_reservation_over_budget_is_refused_before_dispatch(tmp_path: Pa
     lease = c.lease_next(r, "w")
     assert lease is not None
     c.mark_running(lease.task_id, lease.lease_token)
-    big = EffectRequest("mock.receiver", "model_call", b"x", max_cost_usd_micros=10_000_000, flow_label=LABEL)
+    big = EffectRequest("mock.receiver", "model_call", b"x", max_cost_usd_micros=10_000_000)
     with pytest.raises(Refused, match="budget: task allowance"):
         b.port(lease.task_id, lease.lease_token).call(big)
     assert rec.invocations == 0
@@ -61,14 +61,14 @@ def test_t_bud_2_work_cannot_spend_the_verification_reserve(tmp_path: Path) -> N
     assert first is not None
     c.mark_running(first.task_id, first.lease_token)
     port = b.port(first.task_id, first.lease_token)
-    port.call(EffectRequest("mock.receiver", "model_call", b"1", 400_000, LABEL))  # settles at 10_000
+    port.call(EffectRequest("mock.receiver", "model_call", b"1", 400_000))  # settles at 10_000
     c.conn.execute("UPDATE tasks SET max_cost_usd_micros = 100000000")  # isolate the run-level reserve rule
     room = scheduler.headroom(c.conn, r)
     left = room.work_cap - scheduler.spent_micros(c.conn, r)
     assert room.work_cap < room.budget
     with pytest.raises(Refused, match="run cap for work"):
-        port.call(EffectRequest("mock.receiver", "model_call", b"2", left + 1, LABEL))
-    out = port.call(EffectRequest("mock.receiver", "model_call", b"3", left, LABEL))
+        port.call(EffectRequest("mock.receiver", "model_call", b"2", left + 1))
+    out = port.call(EffectRequest("mock.receiver", "model_call", b"3", left))
     assert out.status == 200
 
 
@@ -79,9 +79,7 @@ def test_t_bud_2_verification_task_may_use_the_reserve(tmp_path: Path) -> None:
     assert lease is not None
     c.conn.execute("UPDATE grants SET cost_cap_usd_micros = 10000000")
     c.mark_running(lease.task_id, lease.lease_token)
-    out = b.port(lease.task_id, lease.lease_token).call(
-        EffectRequest("mock.receiver", "model_call", b"1", 800_000, LABEL)
-    )
+    out = b.port(lease.task_id, lease.lease_token).call(EffectRequest("mock.receiver", "model_call", b"1", 800_000))
     assert out.status == 200
 
 
@@ -226,16 +224,15 @@ def test_grant_checks(tmp_path: Path, change: str, match: str) -> None:
 
 
 def test_t_flow_1_data_label_must_permit_the_destination(tmp_path: Path) -> None:
-    c, b, rec, r = setup(tmp_path)
+    # The run's input may stay local only (the default). The broker derives this itself; the worker has no say.
+    c, b, rec, r = setup(tmp_path, destinations=None)
     lease = c.lease_next(r, "w")
     assert lease is not None
     c.mark_running(lease.task_id, lease.lease_token)
-    private = {**LABEL, "permitted_destinations": ["local"]}
     with pytest.raises(Refused, match="flow"):
-        b.port(lease.task_id, lease.lease_token).call(
-            EffectRequest("mock.receiver", "model_call", b"x", RESERVE, private)
-        )
+        b.port(lease.task_id, lease.lease_token).call(EffectRequest("mock.receiver", "model_call", b"x", RESERVE))
     assert rec.invocations == 0
+    assert c.permitted_destinations(r) == {"local"}
 
 
 def test_grants_for_publish_or_gate_approval_are_never_issued(tmp_path: Path) -> None:

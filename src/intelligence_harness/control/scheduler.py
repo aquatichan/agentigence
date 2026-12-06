@@ -17,7 +17,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
-HELD_STATES = ("RESERVED", "DISPATCHED", "UNCERTAIN", "ACKNOWLEDGED", "UNRESOLVABLE")
+HELD_STATES = ("RESERVED", "DISPATCHED", "UNCERTAIN", "ACKNOWLEDGED", "UNRESOLVABLE", "ABANDONED")
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class Headroom:
 def spent_micros(conn: sqlite3.Connection, run_id: str, task_id: str | None = None) -> int:
     sql = (
         "SELECT COALESCE(SUM(CASE WHEN a.state = 'SETTLED' THEN a.settled_usd_micros"
-        " WHEN a.state IN ('RESERVED','DISPATCHED','UNCERTAIN','ACKNOWLEDGED','UNRESOLVABLE')"
+        " WHEN a.state IN ('RESERVED','DISPATCHED','UNCERTAIN','ACKNOWLEDGED','UNRESOLVABLE','ABANDONED')"
         " THEN a.reservation_usd_micros ELSE 0 END), 0)"
         " FROM attempts a JOIN tasks t ON t.task_id = a.task_id WHERE t.run_id = ?"
     )

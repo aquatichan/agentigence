@@ -75,3 +75,14 @@ The mock receivers count deliveries per effect_id and billed micros. Every H05 f
   - `retry_once` accepts 429/529 settles.
   - H05 adds the fan-out and join crash test owed since the H04 review.
 - Status: Accepted 2026-12-06 as the G1 gate (ADR-021). It amends ADR-015 and ADR-016, both still Proposed. The owner can object.
+
+## Amendment (2026-12-06, after the H05 review)
+
+- **Lease loss in flight.** When a lease is released (expiry or recovery), ambiguous attempts are settled at once: DISPATCHED → UNCERTAIN, then → UNRESOLVABLE where the receiver has no lookup. If an outcome arrives after that, it is recorded as `effect.late_outcome`. The ledger does not change, and the worker gets `Refused(stale_lease)`.
+- **Any receiver exception** that is not `NotSent` counts as possibly delivered.
+- **Grant uses** are refunded for NOT_SENT and for 429/529 settled at 0. On lease, the controller re-issues a grant when the task has no valid one (expired or out of uses).
+- **Request digest** = `sha256([receiver, effect, sha256(request_bytes)])`.
+- **4xx** (deviation from ADR-016 §3): the response settles, and its status is returned to the worker, which decides whether to fail. The ADR said the task fails. Returning the status lets a worker react, for example by shrinking an over-long prompt. Nothing is retried automatically either way.
+- **Flow.** The data label is derived by the broker from the run's inputs (`create_run(input_destinations=...)`, default `local` only). Workers cannot supply it. A destination must be permitted by both the grant and that label.
+- **ABANDONED** attempts stay charged at their reservation.
+- **REVIEW_REQUIRED** gets a human exit: `decide_review(rerun|fail)`. The new task edge REVIEW_REQUIRED → FAILED supports `fail`.

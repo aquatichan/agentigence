@@ -13,6 +13,8 @@ Amendments (recorded in docs/handoffs/H04-report.md):
 - Run ``NEEDS_APPROVAL`` is entered from RUNNING or PLANNING when the only tasks
   left are UNCERTAIN or REVIEW_REQUIRED (ADR-023 §4), and returns to the state it
   came from. ``NEEDS_APPROVAL -> FAILED`` covers a fail_run task the human fails.
+- Task ``REVIEW_REQUIRED -> FAILED``: a human gives up on a task whose request
+  changed on replay (H05 review M7).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ TASK_EDGES: dict[str, frozenset[str]] = {
         {"COMPLETED", "WAITING_FOR_APPROVAL", "REVIEW_REQUIRED", "RETRY_WAIT", "UNCERTAIN", "FAILED", "READY"}
     ),
     "WAITING_FOR_APPROVAL": frozenset({"READY", "COMPLETED"}),
-    "REVIEW_REQUIRED": frozenset({"READY", "COMPLETED"}),
+    "REVIEW_REQUIRED": frozenset({"READY", "COMPLETED", "FAILED"}),
     "RETRY_WAIT": frozenset({"READY"}),
     "UNCERTAIN": frozenset({"READY", "FAILED"}),
     "COMPLETED": frozenset({"STALE"}),
