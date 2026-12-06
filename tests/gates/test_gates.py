@@ -158,7 +158,7 @@ def test_export_passes_a_correct_document(env: Env) -> None:
     snap = env.ledger.snapshot(env.run_id)
     evidence = _brief(env)
     doc = _doc(
-        snap, {"header": [{"text": "complete for brokered inputs only", "factual": False}], "body": [_sentence(claim)]}
+        snap, {"header": [{"text": "Complete for brokered inputs only.", "factual": False}], "body": [_sentence(claim)]}
     )
     assert evaluate_export("export_gate", EXPORT, snap, doc, evidence).verdict == "PASS"
 
@@ -169,7 +169,7 @@ def test_unanchored_factual_sentence_fails(env: Env) -> None:
     doc = _doc(snap, {"body": [_sentence(claim), {"text": "Also, prices doubled.", "factual": True, "anchors": []}]})
     result = evaluate_export("export_gate", EXPORT, snap, doc, _brief(env))
     assert result.verdict == "FAIL"
-    assert any("without an anchor" in r for r in result.reasons)
+    assert any("exactly one anchor" in r for r in result.reasons)
 
 
 def test_not_checked_claim_in_body_fails_and_must_be_listed(env: Env) -> None:

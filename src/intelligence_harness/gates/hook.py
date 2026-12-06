@@ -20,7 +20,7 @@ from intelligence_harness.ledger.records import LedgerSnapshot
 from intelligence_harness.ledger.store import Ledger
 from intelligence_harness.store import events
 
-from .engine import GateResult, evaluate_brief, load_policy, outcome
+from .engine import GateResult, evaluate_brief, load_policy, outcome, policy_digest
 from .export import ExportDecision, evaluate_export, export_decision
 
 DocumentSource = Callable[[str], Mapping[str, Any] | None]
@@ -63,11 +63,14 @@ class LedgerGates:
             policy = load_policy(policy_id)
         except FileNotFoundError:
             return GateResult(gate_id, policy_id, "", snap.digest, "ERROR", reasons=(f"unknown policy {policy_id}",))
-        if policy_id.startswith("brief."):
-            return evaluate_brief(gate_id, policy, snap, self.ledger.allow)
-        if policy_id.startswith("export."):
-            document = self.documents(run_id) if self.documents else None
-            return evaluate_export(gate_id, policy, snap, document, evidence)
+        try:
+            if policy_id.startswith("brief."):
+                return evaluate_brief(gate_id, policy, snap, self.ledger.allow)
+            if policy_id.startswith("export."):
+                document = self.documents(run_id) if self.documents else None
+                return evaluate_export(gate_id, policy, snap, document, evidence)
+        except (ValueError, KeyError, TypeError) as exc:  # a malformed policy or document is an ERROR, not a crash
+            return GateResult(gate_id, policy_id, "", snap.digest, "ERROR", reasons=(f"{type(exc).__name__}: {exc}",))
         return GateResult(
             gate_id, policy_id, "", snap.digest, "ERROR", reasons=(f"no evaluator for policy {policy_id}",)
         )
@@ -96,10 +99,21 @@ class LedgerGates:
         current = self.ledger.refresh(run_id).digest
         gates = tuple(graph.gates)
         found = {g["id"]: self.latest(run_id, g["id"]) for g in gates}
-        if any(r is None or r.snapshot_digest != current for r in found.values()):
+        policies = {g["id"]: _policy_digest_or_none(str(g["policy"])) for g in gates}
+        if any(
+            r is None or r.snapshot_digest != current or r.policy_digest != policies[gid] for gid, r in found.items()
+        ):
             fresh = self.evaluate_all(run_id, gates)
             found = {r.gate_id: r for r in fresh}
         evidence = next((r for r in found.values() if r and r.policy_id.startswith("brief.")), None)
         export = next((r for r in found.values() if r and r.policy_id.startswith("export.")), None)
         state = str(self.ledger.c.run_state(run_id))
         return export_decision(state, current, evidence, export)
+
+
+def _policy_digest_or_none(policy_id: str) -> str | None:
+    """The fence also compares the policy (review m3): a changed policy file re-evaluates the gate."""
+    try:
+        return policy_digest(load_policy(policy_id))
+    except FileNotFoundError:
+        return None

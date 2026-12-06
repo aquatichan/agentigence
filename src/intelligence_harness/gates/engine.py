@@ -125,10 +125,10 @@ def _brief_claim(claim: ClaimRecord, snap: LedgerSnapshot, allow: CheckerAllowli
         return ClaimOutcome(claim.ref, "NOT_APPLICABLE", ("withdrawn",))
     status = claim.support_status
     locs = claim.support_locators()
-    checks = {loc.key: support.locator_check(snap, loc, allow) for loc in locs}
+    checks = {loc.key: support.locator_verdict(snap, loc, allow) for loc in locs}
     numeric = support.numeric_check(snap, claim, allow)
     if "deterministic_pass_for_supported" in rules and status == "supported":
-        bad = [k for k, c in checks.items() if c is None or c.verdict != "PASS"]
+        bad = [k for k, v in checks.items() if v != "PASS"]
         if not locs or bad:
             out.append(("FAIL", f"marked supported but {len(bad) or 'no'} locator check(s) did not PASS"))
         if numeric is None or numeric.verdict not in ("PASS", "NOT_APPLICABLE"):
@@ -139,10 +139,12 @@ def _brief_claim(claim: ClaimRecord, snap: LedgerSnapshot, allow: CheckerAllowli
         and support.open_counterexamples(snap, claim)
     ):
         out.append(("FAIL", "marked supported with an open counterexample objection that has evidence"))
-    if "semantic_review_for_checked" in rules and any(c is not None and c.verdict == "PASS" for c in checks.values()):
+    if "semantic_review_for_checked" in rules and "PASS" in checks.values():
         review = support.semantic_review(snap, claim)
         if review is None or review.verdict == "REVIEW_UNAVAILABLE":
             out.append(("REVIEW_UNAVAILABLE", "deterministic checks passed but no semantic review is available"))
+        elif review.verdict not in support.USABLE_REVIEW or support.semantic_status(review, claim) is None:
+            out.append(("ERROR", f"semantic review {review.review_id} is {review.verdict} or has no valid status"))
     if "list_not_checked" in rules and status == "not_checked":
         out.append(("WARN", "not checked; listed in the brief"))
     if "scope_order" in rules and claim.claim_type not in ("assumption", "forecast", "abstention"):

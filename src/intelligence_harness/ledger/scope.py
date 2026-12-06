@@ -68,6 +68,7 @@ def _terms(claimed: str, evidence: str, registry: Mapping[str, str]) -> Order:
 
 
 def _level(claimed: str, evidence: str) -> Order:
+    claimed, evidence = normalise(claimed), normalise(evidence)
     if claimed not in LEVELS or evidence not in LEVELS:
         return Order.UNKNOWN
     a, b = LEVELS.index(claimed), LEVELS.index(evidence)

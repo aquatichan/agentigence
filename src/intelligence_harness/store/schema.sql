@@ -150,8 +150,18 @@ CREATE TRIGGER reviews_deterministic_provenance BEFORE INSERT ON reviews
   WHEN NEW.deterministic = 1 AND (NEW.writer <> 'controller' OR NEW.checker_id IS NULL OR NEW.checker_digest IS NULL)
   BEGIN SELECT RAISE(ABORT,'a deterministic review needs the controller as writer and a checker digest (ADR-024)'); END;
 CREATE TRIGGER reviews_frozen BEFORE UPDATE ON reviews
-  WHEN NEW.review_id <> OLD.review_id OR NEW.verdict <> OLD.verdict OR NEW.deterministic <> OLD.deterministic
-    OR NEW.writer <> OLD.writer OR NEW.result_json <> OLD.result_json OR NEW.per_claim_json <> OLD.per_claim_json
-    OR NEW.stale < OLD.stale
+  WHEN NEW.review_id IS NOT OLD.review_id OR NEW.audit_kind IS NOT OLD.audit_kind OR NEW.verdict IS NOT OLD.verdict
+    OR NEW.deterministic IS NOT OLD.deterministic OR NEW.independence_json IS NOT OLD.independence_json
+    OR NEW.per_claim_json IS NOT OLD.per_claim_json OR NEW.attempt_id IS NOT OLD.attempt_id
+    OR NEW.created_at IS NOT OLD.created_at OR NEW.run_id IS NOT OLD.run_id OR NEW.writer IS NOT OLD.writer
+    OR NEW.checker_id IS NOT OLD.checker_id OR NEW.checker_digest IS NOT OLD.checker_digest
+    OR NEW.result_json IS NOT OLD.result_json OR NEW.stale < OLD.stale
   BEGIN SELECT RAISE(ABORT,'reviews are immutable except for becoming stale'); END;
+CREATE TRIGGER review_subjects_insert_once BEFORE INSERT ON review_subjects
+  WHEN EXISTS (SELECT 1 FROM events WHERE subject_id = NEW.review_id AND type IN ('check.recorded','review.recorded'))
+  BEGIN SELECT RAISE(ABORT,'review subjects are fixed when the review is recorded'); END;
+CREATE TRIGGER review_subjects_no_update BEFORE UPDATE ON review_subjects
+  BEGIN SELECT RAISE(ABORT,'review subjects are immutable'); END;
+CREATE TRIGGER review_subjects_no_delete BEFORE DELETE ON review_subjects
+  BEGIN SELECT RAISE(ABORT,'review subjects are immutable'); END;
 ALTER TABLE sources ADD COLUMN requested_edition TEXT;

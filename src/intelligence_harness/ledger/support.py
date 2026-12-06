@@ -6,10 +6,13 @@ Pure. The order of precedence is fixed:
    ``not_checked`` in v0.1, because nothing produces execution records (ADR-024 §5).
 2. A support source that is not ``verified`` makes the claim ``not_checked`` (T-EV-1).
 3. Every support locator needs a locator check. A missing check or an ERROR leaves the claim ``not_checked``.
-   A FAIL discards that locator (T-EV-2). With every locator discarded, the claim is ``unsupported``.
+   A FAIL (including a quote that does not match a reused check) discards that locator (T-EV-2). With
+   every locator discarded the claim is ``unsupported``; with some discarded it is at most
+   ``partially_supported``.
 4. The number, unit and edition check: FAIL makes the claim ``unsupported``, and no semantic review can
    override it (T-EV-3). A missing check or an ERROR leaves the claim ``not_checked``.
-5. Only then does the newest semantic (entailment) review count. Without one, the claim is ``not_checked``.
+5. Only then does the newest semantic (entailment) review count, and only if its verdict is PASS or WARN and
+   its status is in the fixed vocabulary. Otherwise the claim is ``not_checked``.
 6. A ``supported`` verdict is capped at ``partially_supported`` while the claim has an open counterexample
    objection with evidence, or while its claimed scope is WIDER than its evidence scope.
 """
@@ -33,6 +36,11 @@ from .records import (
 LOCATOR_CHECKER = "agentigence/locator-match"
 NUMERIC_CHECKER = "agentigence/numeric-unit-edition"
 OPEN_OBJECTION = frozenset({"open", "unresolved_disclosed"})
+SUPPORT_STATUSES = frozenset(
+    {"supported", "partially_supported", "contradicted", "unsupported", "not_checked", "not_applicable"}
+)
+SEMANTIC_STATUSES = frozenset({"supported", "partially_supported", "contradicted", "unsupported"})
+USABLE_REVIEW = frozenset({"PASS", "WARN"})
 
 
 def latest(reviews: Iterable[ReviewRecord], pred: Callable[[ReviewRecord], bool]) -> ReviewRecord | None:
@@ -54,6 +62,24 @@ def locator_check(snap: LedgerSnapshot, loc: Locator, allow: CheckerAllowlist) -
     )
 
 
+def locator_verdict(snap: LedgerSnapshot, loc: Locator, allow: CheckerAllowlist) -> str | None:
+    """PASS, FAIL or ERROR for this locator *including its quote_digest*, or None when never checked.
+
+    A check record is keyed by the span, not by the quote, so a record can be reused by a claim that quotes
+    the same span differently. The quote is compared here, every time, against the span digest the checker
+    computed from the stored bytes (review B2). The record's own verdict only says whether the span resolved.
+    """
+    check = locator_check(snap, loc, allow)
+    if check is None:
+        return None
+    span = check.result.get("span_digest")
+    if check.verdict not in ("PASS", "FAIL") or (check.verdict == "FAIL" and span is None):
+        return check.verdict  # ERROR, or a span that does not resolve at all
+    if loc.quote_digest is None:
+        return "ERROR"
+    return "PASS" if span == loc.quote_digest else "FAIL"
+
+
 def numeric_check(snap: LedgerSnapshot, claim: ClaimRecord, allow: CheckerAllowlist) -> ReviewRecord | None:
     return latest(
         snap.reviews,
@@ -71,11 +97,13 @@ def semantic_review(snap: LedgerSnapshot, claim: ClaimRecord) -> ReviewRecord | 
 
 
 def semantic_status(review: ReviewRecord, claim: ClaimRecord) -> str | None:
-    if review.verdict == "REVIEW_UNAVAILABLE":
+    """The reader's status for this claim, only from a usable review and only from the fixed vocabulary."""
+    if review.verdict not in USABLE_REVIEW:
         return None
     for entry in review.per_claim:
         if entry.get("claim_id") in (claim.claim_id, claim.ref):
-            return entry.get("support_status")
+            status = entry.get("support_status")
+            return status if status in SEMANTIC_STATUSES else None
     return None
 
 
@@ -103,14 +131,12 @@ def derive_support(claim: ClaimRecord, snap: LedgerSnapshot, allow: CheckerAllow
         src = snap.sources.get(loc.source_id)
         if src is None or src.existence_check != "verified":
             return "not_checked"
-    passing = 0
-    for loc in locs:
-        check = locator_check(snap, loc, allow)
-        if check is None or check.verdict not in ("PASS", "FAIL"):
-            return "not_checked"
-        passing += check.verdict == "PASS"
-    if passing == 0:
+    verdicts = [locator_verdict(snap, loc, allow) for loc in locs]
+    if any(v is None or v not in ("PASS", "FAIL") for v in verdicts):
+        return "not_checked"
+    if "PASS" not in verdicts:
         return "unsupported"
+    some_failed = "FAIL" in verdicts
     numeric = numeric_check(snap, claim, allow)
     if numeric is None or numeric.verdict not in ("PASS", "FAIL", "NOT_APPLICABLE"):
         return "not_checked"
@@ -120,6 +146,8 @@ def derive_support(claim: ClaimRecord, snap: LedgerSnapshot, allow: CheckerAllow
     status = semantic_status(review, claim) if review else None
     if status is None:
         return "not_checked"
-    if status == "supported" and (open_counterexamples(snap, claim) or scope_order(snap, claim) is scope.Order.WIDER):
+    if status == "supported" and (
+        some_failed or open_counterexamples(snap, claim) or scope_order(snap, claim) is scope.Order.WIDER
+    ):
         return "partially_supported"
     return status

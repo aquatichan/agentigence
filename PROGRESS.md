@@ -16,13 +16,13 @@ Last updated: 2026-12-06.
 | G1 effect-recovery spec | Done | [ADR-023](docs/adr/ADR-023-effect-recovery-table.md) | Crash table K1–K8, identity epochs, UNRESOLVABLE → NEEDS_APPROVAL |
 | H05-slim Broker | Done, reviewed | [report](docs/handoffs/H05-report.md), [review](docs/reviews/2026-12-06-H05-review.md) | Fault subset K1–K6 + timeout + branch/join; every kept broker rule shown load-bearing |
 | G2/G3 H06 parts | Specified | [ADR-024](docs/adr/ADR-024-assurance-predicates-r0-r2.md), [ADR-025](docs/adr/ADR-025-gates-export-scope.md) | R0–R2 predicates and revocation; gate aggregation, export path, PARTIAL rendering, scope order |
-| H06 Ledger, checks, gates (R0–R2) | In progress | | Unblocked by ADR-024 and ADR-025 |
+| H06 Ledger, checks, gates (R0–R2) | Done, reviewed | [report](docs/handoffs/H06-report.md), [review](docs/reviews/2026-12-06-H06-review.md) | 2 blockers + 8 majors found and fixed with regression tests; T-EV-4 waits for H08 |
 | H07, H07b, H08, H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
 | H03 Task pack | Not started | | Needs a second human labeller |
 
 ## Last verified test run
 
-Run 2026-12-06 after the H05 review fixes, Python 3.13, inside `unshare -rn` (no network): 209 passed. ruff, ruff format and mypy --strict (src and tests) are clean. GitHub Actions on b660ac7: [run 47671840942](https://github.com/aquatichan/agentigence/actions/runs/47671840942), all three jobs passed (Linux 3.12/3.13 offline, macOS 15 3.13). Models are up to date. The spec self-check passes.
+Run 2026-12-06 after the H06 review fixes, Python 3.13, inside `unshare -rn` (no network): 415 passed. ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. CI: see the commit below.
 
 ## What changed after the external review (2026-12-06)
 
@@ -42,4 +42,4 @@ Run 2026-12-06 after the H05 review fixes, Python 3.13, inside `unshare -rn` (no
 
 ## Next steps
 
-1. H06: claim ledger, deterministic checks, R0–R2, gate engine (replaces the "gates not evaluated → PARTIAL" placeholder).
+1. H07 provider adapters (real model calls through the broker) and H07b retrieval (scholarly APIs, web search, pinned extraction; G2 gap freshness first). Then H08: brief roles and bindings (G5) and the brief end to end (T-EV-4).

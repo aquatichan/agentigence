@@ -8,12 +8,15 @@ The renderer (H08/H10-slim) produces a ``brief-document.v1`` object::
                    "sentences": [{"text": ..., "factual": true, "anchors": ["<claim_id>@<revision>"],
                                   "discloses": ["<objection_id>", ...]}]}]}
 
-The markdown a person reads is rendered from that object, so the anchor check
-reads structure, not prose.
+The markdown a person reads is rendered from that object. The anchor check
+binds content as well as structure (review M6): every sentence outside the header
+and legend has exactly one anchor and reproduces that claim's text exactly; the
+header and legend come only from fixed templates.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -24,6 +27,22 @@ from .engine import PASSING, GateResult, aggregate, policy_digest
 
 SECTIONS = ("header", "legend", "body", "not_checked", "unresolved", "stale", "narrowed", "withdrawn")
 OPEN_OBJECTION = frozenset({"open"})  # unresolved_disclosed is rendered with the claim, disclosed
+HEADER_PATTERNS = (
+    re.compile(r"Complete for brokered inputs only\."),
+    re.compile(r"PARTIAL, not complete\."),
+    re.compile(r"Unresolved gate: [a-z_]+ is [A-Z_]+\."),
+)
+LEGEND_TEXT = (
+    "R2 means the cited bytes exist in the pinned snapshot and match the quoted span. It does not mean the bytes "
+    "support the claim; that is the support status."
+)
+# A claim that says something passed, ran or was reproduced needs an execution record (I3, ADR-024 §5). v0.1 has
+# none, so such a claim never renders as current.
+EXECUTION_ASSERTION = re.compile(
+    r"\b(tests?|suite|build|check|benchmark|script|code|analysis)\s+(passed|passes|succeeded|ran)\b"
+    r"|\b(reproduced|replicated|re-?ran|re-?executed|verified by running)\b",
+    re.IGNORECASE,
+)
 EXPORT_RULES = frozenset(
     {
         "anchors",
@@ -33,6 +52,12 @@ EXPORT_RULES = frozenset(
         "partial_header",
     }
 )
+
+
+def _fixed_text(kind: str, text: str) -> bool:
+    if kind == "legend":
+        return text == LEGEND_TEXT
+    return any(p.fullmatch(text) for p in HEADER_PATTERNS)
 
 
 def plan_section(claim: ClaimRecord, snap: LedgerSnapshot, evidence: GateResult) -> str:
@@ -49,6 +74,8 @@ def plan_section(claim: ClaimRecord, snap: LedgerSnapshot, evidence: GateResult)
         return "unresolved"
     if claim.support_status in ("not_checked", "not_applicable") or claim.claim_type == "computation":
         return "not_checked"
+    if claim.support_status in ("unsupported", "contradicted"):
+        return "unresolved"  # the evidence does not carry it; it is reported, never stated as current
     if evidence.snapshot_digest != snap.digest:
         return "unresolved"
     verdict = evidence.claim_verdict(claim.ref)
@@ -111,25 +138,35 @@ def evaluate_export(
             flag("FAIL", f"unknown section {kind!r}")
             continue
         for sentence in section.get("sentences", []):
-            anchors = list(sentence.get("anchors") or [])
-            if sentence.get("factual", True) and kind not in ("header", "legend") and not anchors:
-                flag("FAIL", f"factual sentence without an anchor in {kind}: {str(sentence.get('text'))[:60]!r}")
+            text = str(sentence.get("text", ""))
+            anchors = [str(a) for a in sentence.get("anchors") or []]
             for oid in sentence.get("discloses") or []:
                 disclosed.add(str(oid))
-            for ref in anchors:
-                claim = current.get(ref)
-                if claim is None:
-                    claim_id = ref.split("@", 1)[0]
-                    if claim_id in by_id:
-                        flag("STALE", f"anchor {ref} is not the current revision ({by_id[claim_id].ref})")
-                    else:
-                        flag("FAIL", f"anchor {ref} names no claim in the ledger")
-                    continue
-                seen.setdefault(claim.claim_id, set()).add(kind)
-                if kind == "body" and sections[claim.claim_id] != "body":
-                    flag("FAIL", f"{ref} rendered as current but belongs in {sections[claim.claim_id]}")
-                if kind == "body" and claim.claim_type == "computation":
-                    flag("FAIL", f"{ref} is a computation without an execution record, stated as a result")
+            if kind in ("header", "legend"):
+                if anchors or not _fixed_text(kind, text):
+                    flag("FAIL", f"{kind} text must come from the fixed templates: {text[:60]!r}")
+                continue
+            if len(anchors) != 1:
+                flag("FAIL", f"a sentence in {kind} needs exactly one anchor: {text[:60]!r}")
+                continue
+            ref = anchors[0]
+            claim = current.get(ref)
+            if claim is None:
+                claim_id = ref.split("@", 1)[0]
+                if claim_id in by_id:
+                    flag("FAIL", f"anchor {ref} is not the current revision ({by_id[claim_id].ref})")
+                else:
+                    flag("FAIL", f"anchor {ref} names no claim in the ledger")
+                continue
+            if text.strip() != claim.text.strip():
+                flag("FAIL", f"sentence anchored to {ref} does not reproduce the claim's text")
+            seen.setdefault(claim.claim_id, set()).add(kind)
+            if kind == "body" and sections[claim.claim_id] != "body":
+                flag("FAIL", f"{ref} rendered as current but belongs in {sections[claim.claim_id]}")
+            if kind == "body" and claim.claim_type == "computation":
+                flag("FAIL", f"{ref} is a computation without an execution record, stated as a result")
+            if kind == "body" and EXECUTION_ASSERTION.search(claim.text):
+                flag("FAIL", f"{ref} asserts a pass or a reproduction without an execution record (I3)")
     for claim_id, section in sorted(sections.items()):
         if section != "body" and section not in seen.get(claim_id, set()):
             flag("FAIL", f"{by_id[claim_id].ref} must be listed in {section} (I11)")
@@ -177,7 +214,10 @@ def export_decision(
     if export is None or export.verdict not in PASSING:
         report = False
         reasons.append(f"export_gate is {export.verdict if export else 'missing'}: report refused")
-    if completion == "complete" and (evidence is None or evidence.verdict not in PASSING):
+    if evidence is not None and evidence.verdict == "FAIL":
+        report = False
+        reasons.append("evidence_gate is FAIL (integrity fault): report refused")
+    elif completion == "complete" and (evidence is None or evidence.verdict not in PASSING):
         # The ledger changed after the run completed (e.g. a source was invalidated). Never export it as complete.
         report = False
         reasons.append(f"evidence_gate is now {evidence.verdict if evidence else 'missing'}: report refused")

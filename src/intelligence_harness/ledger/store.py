@@ -32,7 +32,7 @@ from .records import (
     Scope,
     SourceRecord,
 )
-from .support import derive_support, locator_check, numeric_check
+from .support import SUPPORT_STATUSES, derive_support, locator_check, locator_verdict, numeric_check
 
 if TYPE_CHECKING:
     from intelligence_harness.control.controller import Controller
@@ -104,7 +104,8 @@ class Ledger:
     def source_from_attempt(self, run_id: str, attempt_id: str, **meta: Any) -> SourceRecord:
         """Register a source retrieved through the broker. Existence comes from the attempt row only (T-EV-1)."""
         row = self.conn.execute(
-            "SELECT a.*, t.run_id AS task_run FROM attempts a JOIN tasks t ON t.task_id = a.task_id"
+            "SELECT a.*, t.run_id AS task_run, g.effect AS effect FROM attempts a"
+            " JOIN tasks t ON t.task_id = a.task_id JOIN grants g ON g.grant_id = a.grant_id"
             " WHERE attempt_id = ?",
             (attempt_id,),
         ).fetchone()
@@ -372,6 +373,9 @@ class Ledger:
             )
         if not subject_digests:
             raise LedgerError("a review needs at least one subject digest")
+        for entry in per_claim:
+            if entry.get("support_status") not in SUPPORT_STATUSES:
+                raise LedgerError(f"support_status {entry.get('support_status')!r} is not in the schema vocabulary")
         return self._insert_review(
             run_id,
             ReviewRecord(
@@ -383,11 +387,45 @@ class Ledger:
                 subject_ids=tuple(subject_ids),
                 subject_digests=tuple(subject_digests),
                 attempt_id=attempt_id,
-                independence=dict(independence),
+                independence=self._attested_independence(run_id, independence, attempt_id),
                 per_claim=tuple(dict(p) for p in per_claim),
             ),
             actor="worker",
         )
+
+    def _attested_independence(
+        self, run_id: str, declared: Mapping[str, Any], attempt_id: str | None
+    ) -> dict[str, Any]:
+        """Review M8: identity and catch rate never come from the caller.
+
+        The reviewer's identity comes from its SETTLED attempt's recorded model, when there is one; otherwise it
+        is ``caller-declared``. The executor's identity is not known to this call, so it is ``caller-declared``.
+        ``measured_catch_rate`` comes only from evaluation records, which v0.1 does not have, so it is None and
+        no review is labelled "independent" in v0.1 (I9).
+        """
+        out = dict(declared)
+        reviewer: dict[str, Any] = {"requested": "unknown", "returned": None, "provider_family": None}
+        reviewer["identity_source"] = "caller-declared"
+        if attempt_id is not None:
+            row = self.conn.execute(
+                "SELECT a.state, a.model_json, t.run_id FROM attempts a JOIN tasks t ON t.task_id = a.task_id"
+                " WHERE a.attempt_id = ?",
+                (attempt_id,),
+            ).fetchone()
+            if row is None or row["run_id"] != run_id or row["state"] != "SETTLED":
+                raise LedgerError(f"attempt {attempt_id} is not a SETTLED attempt of run {run_id}")
+            model = json.loads(row["model_json"]) if row["model_json"] else {}
+            if model.get("returned"):
+                reviewer = {
+                    "requested": str(model.get("requested") or model["returned"]),
+                    "returned": str(model["returned"]),
+                    "provider_family": model.get("provider_family"),
+                    "identity_source": "provider-reported",
+                }
+        executor = dict(declared.get("executor") or {"requested": "unknown", "returned": None, "provider_family": None})
+        executor["identity_source"] = "caller-declared"
+        out.update(reviewer=reviewer, executor=executor, measured_catch_rate=None)
+        return out
 
     def _insert_review(self, run_id: str, r: ReviewRecord, *, actor: str) -> str:
         with self.c._txn() as conn:
@@ -436,6 +474,23 @@ class Ledger:
         self,
         run_id: str,
         *,
+        claim_ids: Sequence[str],
+        raised_by: str,
+        kind: str,
+        statement: str,
+        evidence: Sequence[Locator] = (),
+        status: str = "open",
+    ) -> str:
+        """A worker's or a human's objection. Only ``open`` or ``unresolved_disclosed``; never as the controller."""
+        if raised_by == "controller":
+            raise LedgerError("raised_by 'controller' is reserved for the controller's own rules")
+        if status not in ("open", "unresolved_disclosed"):
+            raise LedgerError(f"a new objection cannot start as {status!r}")
+        return self._open_objection(run_id, claim_ids, raised_by, kind, statement, evidence, status)
+
+    def _open_objection(
+        self,
+        run_id: str,
         claim_ids: Sequence[str],
         raised_by: str,
         kind: str,
@@ -618,83 +673,108 @@ class Ledger:
         )
 
     def run_checks(self, run_id: str, claim_ids: Iterable[str] | None = None) -> None:
-        """Run the locator and number/unit/edition checkers for current claims, reusing existing check records."""
-        snap = self.snapshot(run_id)
+        """Run the locator and number/unit/edition checkers for current claims, reusing existing check records.
+
+        Each claim is checked in one transaction, so a check record and the objection it implies commit
+        together (review m1). Objections are opened for every claim that cites a failing span, including when
+        the failing check is reused (review M4).
+        """
         wanted = set(claim_ids) if claim_ids is not None else None
-        for claim in snap.claims:
-            if wanted is not None and claim.claim_id not in wanted:
+        for claim_id in [c.claim_id for c in self.snapshot(run_id).claims]:
+            if wanted is not None and claim_id not in wanted:
                 continue
-            if claim.status != "current":
-                continue
-            spans: list[str] = []
-            for loc in claim.support_locators():
-                src = snap.sources.get(loc.source_id)
-                if src is None or src.existence_check != "verified" or src.content_digest != loc.content_digest:
-                    continue  # support derivation reports these as not_checked; there are no bytes to check
-                existing = locator_check(snap, loc, self.allow)
-                if existing is None:
-                    res = locator.check(self.c.artifacts.read(loc.content_digest), loc)
-                    self._check_review(
-                        run_id,
-                        audit_kind="locator_match",
-                        checker_id=locator.CHECKER_ID,
-                        verdict=res.verdict,
-                        subject_ids=[loc.source_id],
-                        subject_digests=[loc.content_digest],
-                        result={"locator_key": loc.key, "span_digest": res.span_digest, "reason": res.reason},
-                    )
-                    if res.verdict == "FAIL":
-                        self.add_objection(
-                            run_id,
-                            claim_ids=[c.claim_id for c in snap.claims if loc in c.support_locators()],
-                            raised_by="controller",
-                            kind="citation",
-                            statement=f"cited span does not match: {res.reason}",
-                            evidence=[loc],
-                        )
-                    verdict = res.verdict
-                else:
-                    verdict = existing.verdict
-                if verdict == "PASS":
-                    spans.append(
-                        locator.slice_span(self.c.artifacts.read(loc.content_digest), loc).decode("utf-8", "replace")
-                    )
-            snap = self.snapshot(run_id)
-            if numeric_check(snap, claim, self.allow) is None and spans:
-                nums = numeric.check_numbers(claim.text, spans)
-                editions = [
-                    numeric.check_edition(src.requested_edition, src.edition)
-                    for src in (
-                        snap.sources[loc.source_id] for loc in claim.support_locators() if loc.source_id in snap.sources
-                    )
-                ]
-                verdicts = [nums.verdict, *(e.verdict for e in editions)]
-                verdict = "FAIL" if "FAIL" in verdicts else "PASS" if "PASS" in verdicts else "NOT_APPLICABLE"
+            with self.c._txn():
+                self._check_claim(run_id, claim_id)
+
+    def _check_claim(self, run_id: str, claim_id: str) -> None:
+        snap = self.snapshot(run_id)
+        claim = snap.claim(claim_id)
+        if claim.status != "current":
+            return
+        spans: list[str] = []
+        for loc in claim.support_locators():
+            src = snap.sources.get(loc.source_id)
+            if src is None or src.existence_check != "verified" or src.content_digest != loc.content_digest:
+                continue  # support derivation reports these as not_checked; there are no bytes to check
+            if locator_check(snap, loc, self.allow) is None:
+                res = locator.check(self.c.artifacts.read(loc.content_digest), loc)
                 self._check_review(
                     run_id,
-                    audit_kind="numeric_recompute",
-                    checker_id=numeric.CHECKER_ID,
-                    verdict=verdict,
-                    subject_ids=[claim.ref],
-                    subject_digests=[sha256_bytes(claim.text.encode("utf-8"))],
-                    result={
-                        "numbers": nums.reason,
-                        "mismatches": list(nums.mismatches),
-                        "editions": [e.reason for e in editions],
-                    },
+                    audit_kind="locator_match",
+                    checker_id=locator.CHECKER_ID,
+                    verdict=res.verdict,
+                    subject_ids=[loc.source_id],
+                    subject_digests=[loc.content_digest],
+                    result={"locator_key": loc.key, "span_digest": res.span_digest, "reason": res.reason},
                 )
+                snap = self.snapshot(run_id)
+            verdict = locator_verdict(snap, loc, self.allow)
+            if verdict == "FAIL":
+                self._ensure_objection(run_id, snap, claim, "citation", "cited span does not match quote_digest", loc)
+            elif verdict == "PASS":
+                spans.append(
+                    locator.slice_span(self.c.artifacts.read(loc.content_digest), loc).decode("utf-8", "replace")
+                )
+        if not spans or numeric_check(snap, claim, self.allow) is not None:
+            return
+        nums = numeric.check_numbers(claim.text, spans)
+        editions = [
+            numeric.check_edition(snap.sources[loc.source_id].requested_edition, snap.sources[loc.source_id].edition)
+            for loc in claim.support_locators()
+            if loc.source_id in snap.sources
+        ]
+        verdicts = [nums.verdict, *(e.verdict for e in editions)]
+        verdict = next((v for v in ("FAIL", "ERROR", "PASS") if v in verdicts), "NOT_APPLICABLE")
+        self._check_review(
+            run_id,
+            audit_kind="numeric_recompute",
+            checker_id=numeric.CHECKER_ID,
+            verdict=verdict,
+            subject_ids=[claim.ref],
+            subject_digests=[sha256_bytes(claim.text.encode("utf-8"))],
+            result={
+                "numbers": nums.reason,
+                "mismatches": list(nums.mismatches),
+                "editions": [e.reason for e in editions],
+            },
+        )
+        if verdict == "FAIL":
+            detail = "; ".join([*nums.mismatches, *(e.reason for e in editions if e.verdict == "FAIL")])
+            self._ensure_objection(run_id, snap, claim, "arithmetic", f"number/unit/edition mismatch: {detail}")
+
+    def _ensure_objection(
+        self,
+        run_id: str,
+        snap: LedgerSnapshot,
+        claim: ClaimRecord,
+        kind: str,
+        statement: str,
+        loc: Locator | None = None,
+    ) -> None:
+        for o in snap.objections_for(claim.claim_id):
+            if (
+                o.raised_by == "controller"
+                and o.kind == kind
+                and o.status == "open"
+                and (loc is None or loc in o.evidence)
+            ):
+                return
+        self._open_objection(run_id, [claim.claim_id], "controller", kind, statement, [loc] if loc else [], "open")
 
     # ------------------------------------------------------------------ assessment
 
     def refresh(self, run_id: str) -> LedgerSnapshot:
-        """Recompute support status and level for every current claim, and keep scope objections in step."""
-        snap = self.snapshot(run_id)
-        for claim in snap.claims:
-            if claim.status != "current":
-                continue
-            self._sync_scope_objections(run_id, snap, claim)
-        snap = self.snapshot(run_id)
+        """Recompute support status and level for every current claim, and keep the controller's objections in step.
+
+        One write transaction from the first read to the last update, so no commit lands in between (review m1).
+        """
         with self.c._txn() as conn:
+            snap = self.snapshot(run_id)
+            for claim in snap.claims:
+                if claim.status == "current":
+                    self._sync_scope_objections(run_id, snap, claim)
+                    self._sync_check_objections(snap, claim)
+            snap = self.snapshot(run_id)
             for claim in snap.claims:
                 status = derive_support(claim, snap, self.allow)
                 level = compute_level(claim, snap, self.allow)
@@ -712,7 +792,26 @@ class Ledger:
                         "recomputed from records",
                         {"support_status": status, "reproduction_level": level},
                     )
-        return self.snapshot(run_id)
+            return self.snapshot(run_id)
+
+    def _sync_check_objections(self, snap: LedgerSnapshot, claim: ClaimRecord) -> None:
+        """Review m7: close the controller's citation/arithmetic objections that no longer apply to this revision."""
+        failing = [loc for loc in claim.support_locators() if locator_verdict(snap, loc, self.allow) == "FAIL"]
+        numeric_rec = numeric_check(snap, claim, self.allow)
+        for o in snap.objections_for(claim.claim_id):
+            if o.raised_by != "controller" or o.status != "open":
+                continue
+            if o.kind == "citation" and not any(loc in o.evidence for loc in failing):
+                self.resolve_objection(
+                    o.objection_id,
+                    "resolved_narrowed",
+                    actor="controller",
+                    note=f"{claim.ref} no longer cites the failing span",
+                )
+            if o.kind == "arithmetic" and numeric_rec is not None and numeric_rec.verdict != "FAIL":
+                self.resolve_objection(
+                    o.objection_id, "resolved_narrowed", actor="controller", note=f"{claim.ref} passes the number check"
+                )
 
     def _sync_scope_objections(self, run_id: str, snap: LedgerSnapshot, claim: ClaimRecord) -> None:
         if claim.claim_type in ("assumption", "forecast", "abstention"):
@@ -740,13 +839,14 @@ class Ledger:
                     o.objection_id, "resolved_narrowed", actor="controller", note=f"scope is now {order.value}"
                 )
         if want and not any(o.kind == want for o in mine):
-            self.add_objection(
+            self._open_objection(
                 run_id,
-                claim_ids=[claim.claim_id],
-                raised_by="controller",
-                kind=want,
-                statement=f"claimed scope vs evidence scope: {order.value}",
-                status="open" if want == "scope_inflation" else "unresolved_disclosed",
+                [claim.claim_id],
+                "controller",
+                want,
+                f"claimed scope vs evidence scope: {order.value}",
+                (),
+                "open" if want == "scope_inflation" else "unresolved_disclosed",
             )
 
 

@@ -15,7 +15,7 @@
  },
  "dependencies": [],
  "evaluation": {
-  "conformance_fixtures": "tests/checks/",
+  "conformance_fixtures": "tests/ledger/",
   "known_failures": "KNOWN_FAILURES.md",
   "results": []
  },

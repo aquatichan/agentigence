@@ -85,3 +85,7 @@
   - `Ledger.add_review` (the worker path) refuses `deterministic = True`;
   - `compute_level` also re-checks the digest against the current allowlist.
 - **Checker digest.** It is `sha256` over the canonical manifest and the bytes of the checker's entry module. Editing the checker's code therefore revokes R2, as the table in point 7 says.
+- **After the H06 review.**
+  - **R1(a).** Only an attempt made under a `read_source` grant can make a source verified. The output of a `model_call` is never a source (review B1).
+  - **R2(b).** A check record holds the span digest computed from the stored bytes. Each claim's `quote_digest` is compared with it every time, including when the record is reused. The record's own verdict only says whether the span resolved (review B2).
+  - **Independence (I9).** A worker's review never carries its own identity or catch rate. The reviewer's identity comes from its SETTLED attempt, or is `caller-declared`. `measured_catch_rate` stays null until evaluation records exist, so no review is labelled "independent" in v0.1 (review M8).

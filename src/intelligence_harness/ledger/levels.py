@@ -16,7 +16,7 @@ from .records import (
     LedgerSnapshot,
     Locator,
 )
-from .support import locator_check
+from .support import locator_check, locator_verdict
 
 MAX_LEVEL_V01 = "R2"
 
@@ -44,9 +44,10 @@ def r2_holds(claim: ClaimRecord, loc: Locator, snap: LedgerSnapshot, allowlist: 
     """ADR-024 §2 R2 (a)-(c) for one support locator, given R1. Uses the newest check of that span."""
     if loc.quote_digest is None:
         return False
-    review = locator_check(snap, loc, allowlist)
-    if review is None or review.verdict != "PASS" or review.result.get("span_digest") != loc.quote_digest:
+    if locator_verdict(snap, loc, allowlist) != "PASS":
         return False
+    review = locator_check(snap, loc, allowlist)
+    assert review is not None
     assert review.checker_digest is not None and review.checker_id is not None  # is_check_record guarantees it
     return _has_dep(claim, "package", review.checker_digest, ref=review.checker_id)
 

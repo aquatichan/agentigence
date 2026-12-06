@@ -118,3 +118,13 @@
 - **WIDER scope, made consistent with point 3.** A WIDER claim keeps its objection open and is capped at `partially_supported`. It appears in the Unresolved section until a human narrows it. The gate FAILs only if the ledger still marks such a claim `supported`, which is an integrity fault.
 - **Disclosed objections.** `scope_unverified` objections are created as `unresolved_disclosed`. A claim with only disclosed objections can appear in the body. Each disclosed objection must be named in a `discloses` list on a body sentence, or the anchor check fails (I11). An `open` objection still moves its claim to Unresolved.
 - **The rendered document format** (`brief-document.v1`) is defined in `src/intelligence_harness/gates/export.py`. The anchor check reads its structure, not prose.
+- **After the H06 review.**
+  - **Unsupported and contradicted claims** go to the Unresolved section, never the body. Each one also carries an open citation or arithmetic objection opened by the controller (review M4).
+  - **The anchor check binds content as well as structure (review M6).**
+    - Every sentence outside the header and legend has exactly one anchor and reproduces that claim's text exactly. The `factual` flag is ignored.
+    - The header and legend come only from fixed templates.
+    - An anchor to an older revision is a FAIL.
+    - A body claim whose text asserts that something passed, ran or was reproduced fails, because v0.1 has no execution records (I3).
+  - **A FAIL evidence gate refuses the report** whatever the run's state (review M7).
+  - **The export fence** compares the policy digest as well as the snapshot digest (review m3).
+  - **A malformed policy or document** gives an ERROR verdict instead of an exception (review m11).
