@@ -21,7 +21,7 @@ Last updated: 2026-12-06.
 
 ## Last verified test run
 
-Run 2026-12-06 after the H05 review fixes, Python 3.13, inside `unshare -rn` (no network): 209 passed. ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes.
+Run 2026-12-06 after the H05 review fixes, Python 3.13, inside `unshare -rn` (no network): 209 passed. ruff, ruff format and mypy --strict (src and tests) are clean. GitHub Actions on b660ac7: [run 47671840942](https://github.com/aquatichan/agentigence/actions/runs/47671840942), all three jobs passed (Linux 3.12/3.13 offline, macOS 15 3.13). Models are up to date. The spec self-check passes.
 
 ## What changed after the external review (2026-12-06)
 
