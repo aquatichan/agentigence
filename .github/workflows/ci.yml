@@ -40,9 +40,14 @@ jobs:
       # Network is cut at the OS level on Linux: the test process runs in a fresh
       # network namespace with no interfaces. The pytest guard in tests/conftest.py
       # is a second line and the only one on macOS.
+      # Root is needed only to create the namespace; the tests run as the normal
+      # user, with loopback up so future tests can bind 127.0.0.1.
       - name: Tests (network namespace, no network)
         if: runner.os == 'Linux'
-        run: sudo unshare --net -- env "PATH=$PATH" .venv/bin/pytest -q
-      - name: Tests (socket guard only)
+        run: >-
+          sudo unshare --net -- sh -c
+          'ip link set lo up && exec sudo -u "$0" env "PATH=$1" .venv/bin/pytest -q'
+          "$(id -un)" "$PATH"
+      - name: Tests (audit-hook guard only)
         if: runner.os != 'Linux'
-        run: uv run pytest -q
+        run: uv run --locked pytest -q

@@ -19,10 +19,15 @@ def spec_dir() -> Path:
     bundled = _PACKAGE_ROOT / "_spec"
     if (bundled / "schemas").is_dir():
         return bundled
-    for parent in _PACKAGE_ROOT.parents:
-        candidate = parent / "spec"
-        if (candidate / "schemas").is_dir():
-            return candidate
+    # Source checkout: src/intelligence_harness -> repo root, identified by its pyproject.
+    repo = _PACKAGE_ROOT.parent.parent
+    pyproject = repo / "pyproject.toml"
+    if (
+        (repo / "spec" / "schemas").is_dir()
+        and pyproject.is_file()
+        and 'name = "agentigence"' in pyproject.read_text(encoding="utf-8")
+    ):
+        return repo / "spec"
     raise FileNotFoundError("spec directory not found; set IH_SPEC_DIR")
 
 

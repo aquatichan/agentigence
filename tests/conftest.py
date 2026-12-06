@@ -1,60 +1,74 @@
 """Test-wide network guard.
 
-Every test runs with outbound connections blocked unless it is marked ``live``
-and IH_LIVE=1 is set. CI additionally runs the suite inside a network namespace
-with no interfaces, so this guard is a second line, not the only one.
+A ``sys.addaudithook`` hook refuses every socket connect, sendto/sendmsg and
+DNS lookup unless the current test is marked ``live`` and IH_LIVE=1 is set.
+Audit hooks see the C-level socket calls, so raw ``_socket`` use, subclasses
+and asyncio are all covered. Loopback is blocked too: in some environments the
+HTTPS proxy listens on 127.0.0.1, so loopback is a path to the internet.
+AF_UNIX sockets are allowed. Proxy variables are cleared for the session.
+
+Child processes are not covered by the hook. On Linux, CI runs the whole suite
+inside a network namespace with no route out; on macOS the hook is the only
+guard (documented in CONTRIBUTING.md).
 """
 
 from __future__ import annotations
 
 import os
 import socket
+import sys
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
+
+_PROXY_VARS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
+_BLOCKED_EVENTS = {
+    "socket.connect",
+    "socket.sendto",
+    "socket.sendmsg",
+    "socket.getaddrinfo",
+    "socket.gethostbyname",
+    "socket.gethostbyaddr",
+    "socket.getnameinfo",
+}
 
 
 class NetworkBlocked(RuntimeError):
     pass
 
 
-def _blocked(*_args: Any, **_kwargs: Any) -> None:
-    raise NetworkBlocked("network access attempted during an offline test")
+_state = {"allow": False}
 
 
-def _is_local(address: Any) -> bool:
-    if isinstance(address, str | bytes):  # AF_UNIX path
-        return True
-    if isinstance(address, tuple) and address:
-        host = address[0]
-        return host in {"127.0.0.1", "::1", "localhost"}
-    return False
+def _hook(event: str, args: tuple[Any, ...]) -> None:
+    if _state["allow"] or event not in _BLOCKED_EVENTS:
+        return
+    if event in {"socket.connect", "socket.sendto", "socket.sendmsg"} and args:
+        sock = args[0]
+        if getattr(sock, "family", None) == getattr(socket, "AF_UNIX", object()):
+            return
+    raise NetworkBlocked(f"network access attempted during an offline test ({event})")
+
+
+sys.addaudithook(_hook)  # cannot be removed; toggled through _state
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _clear_proxy_env() -> Iterator[None]:
+    saved = {k: os.environ.pop(k) for k in _PROXY_VARS if k in os.environ}
+    yield
+    os.environ.update(saved)
 
 
 @pytest.fixture(autouse=True)
-def _no_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    if request.node.get_closest_marker("live") and os.environ.get("IH_LIVE") == "1":
+def _no_network(request: pytest.FixtureRequest) -> Iterator[None]:
+    live = bool(request.node.get_closest_marker("live")) and os.environ.get("IH_LIVE") == "1"
+    _state["allow"] = live
+    try:
         yield
-        return
-    real_connect = socket.socket.connect
-    real_connect_ex = socket.socket.connect_ex
-
-    def guarded_connect(self: socket.socket, address: Any) -> Any:
-        if _is_local(address):
-            return real_connect(self, address)
-        _blocked()
-
-    def guarded_connect_ex(self: socket.socket, address: Any) -> Any:
-        if _is_local(address):
-            return real_connect_ex(self, address)
-        _blocked()
-
-    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
-    monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
-    monkeypatch.setattr(socket, "create_connection", _blocked)
-    monkeypatch.setattr(socket, "getaddrinfo", _blocked)
-    yield
+    finally:
+        _state["allow"] = False
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

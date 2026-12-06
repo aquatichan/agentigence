@@ -38,12 +38,14 @@ def check_python(version: tuple[int, int] | None = None) -> Check:
     return Check("python", "fail", f"{text} (need 3.12 or 3.13)")
 
 
-def check_sqlite() -> Check:
+def check_sqlite(project: Path | None = None) -> Check:
+    """Probe WAL on the project's own filesystem, where it can actually fail (e.g. network mounts)."""
     version = sqlite3.sqlite_version_info
     text = ".".join(map(str, version))
     if version < MIN_SQLITE:
         return Check("sqlite", "fail", f"{text} (need >= {'.'.join(map(str, MIN_SQLITE))})")
-    with tempfile.TemporaryDirectory() as tmp:
+    probe_parent = project if project is not None and project.is_dir() else None
+    with tempfile.TemporaryDirectory(dir=probe_parent, prefix=".ih-probe-") as tmp:
         conn = sqlite3.connect(Path(tmp) / "probe.db")
         try:
             mode = conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
@@ -69,7 +71,7 @@ def offline_requested(env: dict[str, str] | None = None) -> bool:
 def check_offline(env: dict[str, str] | None = None) -> Check:
     if offline_requested(env):
         return Check("offline", "ok", "offline mode on (IH_OFFLINE): cloud-routed tasks will be refused")
-    return Check("offline", "ok", "offline mode off")
+    return Check("offline", "ok", "offline mode off (set IH_OFFLINE=1 to refuse all cloud-routed work)")
 
 
 def check_providers(env: dict[str, str] | None = None) -> Check:
@@ -83,7 +85,7 @@ def check_providers(env: dict[str, str] | None = None) -> Check:
 def run_all(project: Path, env: dict[str, str] | None = None) -> list[Check]:
     return [
         check_python(),
-        check_sqlite(),
+        check_sqlite(project),
         check_lockfile(project),
         check_offline(env),
         check_providers(env),

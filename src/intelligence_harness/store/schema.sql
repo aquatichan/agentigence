@@ -2,6 +2,9 @@
 -- Additions below the marked line enforce invariants the spec states in prose
 -- (I13: failed attempts are never deleted; artifacts are immutable). They are
 -- recorded as deviations in docs/handoffs/H02-report.md.
+-- db.py applies this file inside one transaction: it strips the leading PRAGMA
+-- line, sets journal_mode=WAL first, and sets user_version last, so a crash
+-- during creation cannot leave a half-built database marked as current.
 PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA user_version=1;
 
 CREATE TABLE runs (
@@ -93,3 +96,22 @@ CREATE TRIGGER attempts_no_delete BEFORE DELETE ON attempts BEGIN SELECT RAISE(A
 CREATE TRIGGER artifacts_no_update BEFORE UPDATE ON artifacts BEGIN SELECT RAISE(ABORT,'artifacts are immutable'); END;
 CREATE TRIGGER artifacts_no_delete BEFORE DELETE ON artifacts BEGIN SELECT RAISE(ABORT,'artifacts are immutable'); END;
 CREATE INDEX events_by_run ON events(run_id, seq);
+-- INSERT OR REPLACE deletes the old row without firing DELETE triggers (unless
+-- recursive_triggers is on) and never fires UPDATE triggers. Block it explicitly.
+CREATE TRIGGER events_no_replace BEFORE INSERT ON events
+  WHEN EXISTS (SELECT 1 FROM events WHERE seq = NEW.seq OR event_id = NEW.event_id)
+  BEGIN SELECT RAISE(ABORT,'append-only'); END;
+CREATE TRIGGER attempts_no_replace BEFORE INSERT ON attempts
+  WHEN EXISTS (SELECT 1 FROM attempts WHERE attempt_id = NEW.attempt_id)
+  BEGIN SELECT RAISE(ABORT,'attempts are never replaced (I13)'); END;
+CREATE TRIGGER artifacts_no_replace BEFORE INSERT ON artifacts
+  WHEN EXISTS (SELECT 1 FROM artifacts WHERE digest = NEW.digest OR artifact_id = NEW.artifact_id)
+  BEGIN SELECT RAISE(ABORT,'artifacts are immutable'); END;
+-- A terminal attempt never changes again (I13: a failed attempt cannot be rewritten as settled).
+CREATE TRIGGER attempts_terminal_frozen BEFORE UPDATE ON attempts
+  WHEN OLD.state IN ('SETTLED','REFUSED','UNRESOLVABLE','ABANDONED')
+  BEGIN SELECT RAISE(ABORT,'terminal attempts are immutable (I13)'); END;
+-- Negative results are never deleted (I13).
+CREATE TRIGGER claims_no_delete BEFORE DELETE ON claims BEGIN SELECT RAISE(ABORT,'claims are never deleted (I13)'); END;
+CREATE TRIGGER reviews_no_delete BEFORE DELETE ON reviews BEGIN SELECT RAISE(ABORT,'reviews are never deleted (I13)'); END;
+CREATE TRIGGER objections_no_delete BEFORE DELETE ON objections BEGIN SELECT RAISE(ABORT,'objections are never deleted (I13)'); END;

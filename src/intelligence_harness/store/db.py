@@ -41,10 +41,23 @@ def schema_sql() -> str:
     return resources.files(__package__).joinpath("schema.sql").read_text(encoding="utf-8")
 
 
+def _ddl_body(sql: str) -> str:
+    """schema.sql without its leading PRAGMA line (pragmas are applied by :func:`_create_schema`)."""
+    return "\n".join(line for line in sql.splitlines() if not line.startswith("PRAGMA "))
+
+
+def _create_schema(conn: sqlite3.Connection) -> None:
+    sql = schema_sql()
+    if "PRAGMA journal_mode=WAL" in sql:
+        conn.execute("PRAGMA journal_mode=WAL")
+    conn.executescript(f"BEGIN IMMEDIATE;\n{_ddl_body(sql)}\nPRAGMA user_version={SCHEMA_VERSION};\nCOMMIT;")
+
+
 def _configure(conn: sqlite3.Connection) -> None:
     conn.row_factory = sqlite3.Row
     conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
     conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA recursive_triggers=ON")  # REPLACE deletes then fire DELETE triggers too
 
 
 @dataclass
@@ -74,17 +87,18 @@ class Writer:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             yield self.conn
-        except BaseException:
-            self.conn.execute("ROLLBACK")
-            raise
-        else:
             self.conn.execute("COMMIT")
+        except BaseException:
+            if self.conn.in_transaction:  # SQLite may already have rolled back (e.g. SQLITE_FULL)
+                self.conn.execute("ROLLBACK")
+            raise
 
 
 def open_writer(path: Path) -> Writer:
     """Open (creating if needed) run.db read-write as the single writer."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    path = path.resolve()  # lock on the real file, so a symlink cannot yield a second writer
     lock_file = open(f"{path}.lock", "a+", encoding="utf-8")  # noqa: SIM115 - held for the writer's lifetime
     try:
         fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -97,8 +111,8 @@ def open_writer(path: Path) -> Writer:
         _configure(conn)
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if version == 0:
-            conn.executescript(schema_sql())
-            _configure(conn)  # executescript may reset per-connection pragmas
+            _create_schema(conn)
+            _configure(conn)
         elif version != SCHEMA_VERSION:
             raise SchemaVersionError(f"{path} has user_version={version}; expected {SCHEMA_VERSION}")
         mode = conn.execute("PRAGMA journal_mode").fetchone()[0]

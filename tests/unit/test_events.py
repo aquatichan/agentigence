@@ -156,3 +156,33 @@ def test_payload_is_stored_canonically(tmp_path: Path) -> None:
         raw = writer.conn.execute("SELECT payload_json FROM events ORDER BY seq DESC LIMIT 1").fetchone()[0]
         assert raw == '{"a":2,"b":1}'
         assert json.loads(raw) == {"a": 2, "b": 1}
+
+
+def test_append_validates_type_and_payload(tmp_path: Path) -> None:
+    """Review m5."""
+    writer, repo = new_store(tmp_path)
+    with writer:
+        run_id = make_run(repo)
+        with pytest.raises(ValueError, match="event type"), writer.transaction() as conn:
+            events.append(conn, run_id=run_id, type="Bad Type", actor="c", subject_id=run_id, reason="r")
+        with pytest.raises(ValueError, match="object"), writer.transaction() as conn:
+            events.append(
+                conn,
+                run_id=run_id,
+                type="run.note",
+                actor="c",
+                subject_id=run_id,
+                reason="r",
+                payload=[1, 2],  # type: ignore[arg-type]
+            )
+
+
+def test_verify_chain_never_crashes_on_hostile_rows(tmp_path: Path) -> None:
+    """Review m4: a deeply nested payload returns the broken seq instead of raising."""
+    writer, repo = new_store(tmp_path)
+    with writer:
+        run_id = make_run(repo)
+        seq = events.list_events(writer.conn, run_id)[0].seq
+        _drop_append_only_triggers(writer.conn)
+        writer.conn.execute("UPDATE events SET payload_json = ? WHERE seq = ?", ("[" * 100_000 + "]" * 100_000, seq))
+        assert events.verify_chain(writer.conn, run_id) == seq

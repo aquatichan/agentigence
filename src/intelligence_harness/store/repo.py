@@ -28,6 +28,24 @@ _STATEFUL: dict[str, tuple[str, str]] = {
 }
 
 
+# Columns a transition may set besides `state`. Identity, ownership and lease
+# tokens are excluded on purpose; leases get their own operation in H04.
+_EXTRA_ALLOWED: dict[str, frozenset[str]] = {
+    "runs": frozenset({"policy_revision"}),
+    "tasks": frozenset({"input_revision", "skip_reason", "lease_holder", "lease_expires_at"}),
+    "attempts": frozenset(
+        {"settled_usd_micros", "provider_request_id", "model_json", "usage_json", "response_artifact", "updated_at"}
+    ),
+}
+
+# table -> SQL returning the owning run_id of one row
+_OWNER_SQL: dict[str, str] = {
+    "runs": "SELECT run_id FROM runs WHERE run_id = ?",
+    "tasks": "SELECT run_id FROM tasks WHERE task_id = ?",
+    "attempts": "SELECT t.run_id FROM attempts a JOIN tasks t ON t.task_id = a.task_id WHERE a.attempt_id = ?",
+}
+
+
 class StaleStateError(StoreError):
     """The row was not in the expected state (lost update or illegal caller assumption)."""
 
@@ -140,25 +158,33 @@ class Repository:
         from_state: str,
         to_state: str,
         reason: str,
-        run_id: str,
         payload: dict[str, Any] | None = None,
         extra_columns: dict[str, Any] | None = None,
     ) -> events.EventRecord:
-        """Atomically move one row from ``from_state`` to ``to_state`` and record one event."""
+        """Atomically move one row from ``from_state`` to ``to_state`` and record one event.
+
+        The event goes into the chain of the run that owns the row (looked up, never
+        caller-supplied). ``extra_columns`` may only name columns in the table's
+        allowlist, so a caller cannot change state, identity or ownership through it.
+        """
         pk, prefix = _STATEFUL[table]
-        sets = {"state": to_state, **(extra_columns or {})}
+        extra = extra_columns or {}
+        illegal = set(extra) - _EXTRA_ALLOWED[table]
+        if illegal:
+            raise ValueError(f"columns not settable through transition on {table}: {sorted(illegal)}")
+        sets = {"state": to_state, **extra}
         assignments = ", ".join(f"{col} = ?" for col in sets)
-        for col in sets:
-            if not col.isidentifier():
-                raise ValueError(f"bad column name {col!r}")
         with self._w.transaction() as conn:
+            owner = conn.execute(_OWNER_SQL[table], (row_id,)).fetchone()
+            if owner is None:
+                raise StaleStateError(f"{table}.{row_id}: expected state {from_state}, found <missing>")
+            run_id = owner[0]
             cur = conn.execute(
                 f"UPDATE {table} SET {assignments} WHERE {pk} = ? AND state = ?",  # noqa: S608 - names are allowlisted
                 (*sets.values(), row_id, from_state),
             )
             if cur.rowcount != 1:
-                row = conn.execute(f"SELECT state FROM {table} WHERE {pk} = ?", (row_id,)).fetchone()  # noqa: S608
-                actual = row["state"] if row else "<missing>"
+                actual = conn.execute(f"SELECT state FROM {table} WHERE {pk} = ?", (row_id,)).fetchone()[0]  # noqa: S608
                 raise StaleStateError(f"{table}.{row_id}: expected state {from_state}, found {actual}")
             return events.append(
                 conn,

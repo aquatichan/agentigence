@@ -23,7 +23,7 @@ def test_t_run_1_reload_in_new_process_gives_identical_state(tmp_path: Path) -> 
     writer, repo = new_store(tmp_path)
     run_id = make_run(repo)
     task_id = make_task(repo, run_id)
-    repo.transition("tasks", task_id, from_state="BLOCKED", to_state="READY", reason="inputs ready", run_id=run_id)
+    repo.transition("tasks", task_id, from_state="BLOCKED", to_state="READY", reason="inputs ready")
     before = snapshot(writer.conn, run_id)
     writer.close()
 
@@ -56,7 +56,7 @@ def test_t_run_2_each_transition_writes_exactly_one_event(tmp_path: Path) -> Non
         path = ["BLOCKED", "READY", "LEASED", "RUNNING", "COMPLETED"]
         for a, b in pairwise(path):
             n_before = len(events.list_events(writer.conn, run_id))
-            ev = repo.transition("tasks", task_id, from_state=a, to_state=b, reason=f"{a}->{b}", run_id=run_id)
+            ev = repo.transition("tasks", task_id, from_state=a, to_state=b, reason=f"{a}->{b}")
             after = events.list_events(writer.conn, run_id)
             assert len(after) == n_before + 1
             assert (ev.from_state, ev.to_state, ev.reason, ev.subject_id) == (a, b, f"{a}->{b}", task_id)
@@ -71,9 +71,9 @@ def test_failed_transition_writes_no_event_and_changes_nothing(tmp_path: Path) -
         task_id = make_task(repo, run_id)
         n = len(events.list_events(writer.conn, run_id))
         with pytest.raises(StaleStateError, match="expected state READY, found BLOCKED"):
-            repo.transition("tasks", task_id, from_state="READY", to_state="LEASED", reason="x", run_id=run_id)
+            repo.transition("tasks", task_id, from_state="READY", to_state="LEASED", reason="x")
         with pytest.raises(StaleStateError, match="<missing>"):
-            repo.transition("tasks", "task_missing", from_state="READY", to_state="LEASED", reason="x", run_id=run_id)
+            repo.transition("tasks", "task_missing", from_state="READY", to_state="LEASED", reason="x")
         assert len(events.list_events(writer.conn, run_id)) == n
         state = writer.conn.execute("SELECT state FROM tasks WHERE task_id=?", (task_id,)).fetchone()[0]
         assert state == "BLOCKED"
@@ -83,7 +83,7 @@ def test_run_transition_and_extra_columns(tmp_path: Path) -> None:
     writer, repo = new_store(tmp_path)
     with writer:
         run_id = make_run(repo)
-        repo.transition("runs", run_id, from_state="CREATED", to_state="PLANNING", reason="compile", run_id=run_id)
+        repo.transition("runs", run_id, from_state="CREATED", to_state="PLANNING", reason="compile")
         task_id = make_task(repo, run_id)
         repo.transition(
             "tasks",
@@ -91,22 +91,20 @@ def test_run_transition_and_extra_columns(tmp_path: Path) -> None:
             from_state="BLOCKED",
             to_state="READY",
             reason="r",
-            run_id=run_id,
             extra_columns={"input_revision": 1},
         )
         assert repo.run_row(run_id)["state"] == "PLANNING"
         row = writer.conn.execute("SELECT input_revision FROM tasks WHERE task_id=?", (task_id,)).fetchone()
         assert row[0] == 1
-        with pytest.raises(ValueError, match="bad column"):
-            repo.transition(
-                "tasks",
-                task_id,
-                from_state="READY",
-                to_state="LEASED",
-                reason="r",
-                run_id=run_id,
-                extra_columns={"state; DROP TABLE runs": 1},
-            )
+        for bad in (
+            {"state; DROP TABLE runs": 1},
+            {"state": "COMPLETED"},
+            {"run_id": "run_x"},
+            {"task_id": "t"},
+            {"lease_token": 9},
+        ):
+            with pytest.raises(ValueError, match="not settable"):
+                repo.transition("tasks", task_id, from_state="READY", to_state="LEASED", reason="r", extra_columns=bad)
         with pytest.raises(KeyError):
             repo.run_row("run_missing")
 
@@ -233,3 +231,120 @@ def test_writer_refuses_non_wal_journal(tmp_path: Path, monkeypatch: pytest.Monk
     with pytest.raises(dbmod.StoreError, match="WAL required"):
         open_writer(tmp_path / "run.db")
     monkeypatch.undo()
+
+
+# ---- regressions for the independent H01/H02 review (docs/handoffs/H02-report.md) ----
+
+
+def test_insert_or_replace_cannot_rewrite_history(tmp_path: Path) -> None:
+    """Review B1: REPLACE bypassed append-only triggers and a rewritten tail passed verify_chain."""
+    writer, repo = new_store(tmp_path)
+    with writer:
+        run_id = make_run(repo)
+        task_id = make_task(repo, run_id)
+        tail = events.list_events(writer.conn, run_id)[-1]
+        forged = events.EventRecord(**{**tail.__dict__, "actor": "human:mallory"})
+        forged = events.EventRecord(
+            **{**forged.__dict__, "hash": events.compute_hash(forged.prev_hash, forged.hashed_fields())}
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            writer.conn.execute(
+                "INSERT OR REPLACE INTO events (seq, event_id, run_id, type, actor, at, subject_id, from_state,"
+                " to_state, reason, payload_json, prev_hash, hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    forged.seq,
+                    forged.event_id,
+                    forged.run_id,
+                    forged.type,
+                    forged.actor,
+                    forged.at,
+                    forged.subject_id,
+                    forged.from_state,
+                    forged.to_state,
+                    forged.reason,
+                    "{}",
+                    forged.prev_hash,
+                    forged.hash,
+                ),
+            )
+        assert events.list_events(writer.conn, run_id)[-1].actor == "controller"
+        with writer.transaction() as conn:
+            _insert_attempt(conn, run_id, task_id)
+        with pytest.raises(sqlite3.IntegrityError, match=r"never replaced|never deleted"):
+            writer.conn.execute(
+                "INSERT OR REPLACE INTO attempts (attempt_id, effect_id, request_digest, task_id, effect_class,"
+                " receiver, receiver_dedup_json, state, reservation_usd_micros, grant_id, policy_revision,"
+                " lease_token, created_at, updated_at) VALUES ('attempt_1', ?, ?, ?, 'billable_read', 'mock', '{}',"
+                " 'SETTLED', 0, 'grant_1', 0, 1, 'now', 'now')",
+                (DIGEST, DIGEST, task_id),
+            )
+        writer.conn.execute(
+            "INSERT INTO artifacts VALUES (?, 'artifact_1', 'text/plain', 3, NULL, NULL, '{}', 'keep', 'now')",
+            (DIGEST,),
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            writer.conn.execute(
+                "INSERT OR REPLACE INTO artifacts VALUES (?, 'artifact_2', 'text/plain', 999, NULL, NULL, '{}',"
+                " 'keep', 'now')",
+                (DIGEST,),
+            )
+
+
+def test_terminal_attempts_are_frozen_and_negative_results_kept(tmp_path: Path) -> None:
+    """Review m6: an UNRESOLVABLE attempt cannot be rewritten as SETTLED; claims/reviews/objections are not deleted."""
+    writer, repo = new_store(tmp_path)
+    with writer:
+        run_id = make_run(repo)
+        task_id = make_task(repo, run_id)
+        with writer.transaction() as conn:
+            _insert_attempt(conn, run_id, task_id)
+        with pytest.raises(sqlite3.IntegrityError, match="terminal"):
+            writer.conn.execute("UPDATE attempts SET state='SETTLED', reservation_usd_micros=0")
+        writer.conn.execute("INSERT INTO objections VALUES ('objection_1','task:x','citation','s','{}','open',NULL)")
+        writer.conn.execute(
+            "INSERT INTO claims VALUES ('claim_1', 1, ?, 't', 'observation', '{}', '{}', 'unsupported', 'R0',"
+            " 'current', NULL, 0)",
+            (run_id,),
+        )
+        writer.conn.execute("INSERT INTO reviews VALUES ('review_1','citation','FAIL',1,'{}','{}',NULL,0,'now')")
+        for table in ("claims", "reviews"):
+            with pytest.raises(sqlite3.IntegrityError, match="never deleted"):
+                writer.conn.execute(f"DELETE FROM {table}")
+        with pytest.raises(sqlite3.IntegrityError, match="never deleted"):
+            writer.conn.execute("DELETE FROM objections")
+
+
+def test_transition_event_goes_to_the_owning_runs_chain(tmp_path: Path) -> None:
+    """Review M2: run_id is derived from the row, so an event cannot land in another run's chain."""
+    writer, repo = new_store(tmp_path)
+    with writer:
+        run_a, run_b = make_run(repo), make_run(repo)
+        task_a = make_task(repo, run_a)
+        ev = repo.transition("tasks", task_a, from_state="BLOCKED", to_state="READY", reason="r")
+        assert ev.run_id == run_a
+        assert all(e.subject_id != task_a for e in events.list_events(writer.conn, run_b))
+
+
+def test_half_built_schema_is_not_accepted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review m1: a failure during schema creation leaves user_version 0, so the next open rebuilds."""
+    from intelligence_harness.store import db as dbmod
+
+    original = dbmod.schema_sql()
+    broken = original.replace("CREATE TABLE attempts", "CREATE TABLE attempts_syntax error here")
+    monkeypatch.setattr(dbmod, "schema_sql", lambda: broken)
+    with pytest.raises(sqlite3.OperationalError):
+        open_writer(tmp_path / "run.db")
+    monkeypatch.setattr(dbmod, "schema_sql", lambda: original)
+    with open_writer(tmp_path / "run.db") as w:
+        tables = {r[0] for r in w.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert "attempts" in tables and w.conn.execute("PRAGMA user_version").fetchone()[0] == 1
+
+
+def test_symlinked_db_path_shares_the_writer_lock(tmp_path: Path) -> None:
+    """Review m2."""
+    real = tmp_path / "run.db"
+    link = tmp_path / "alias.db"
+    with open_writer(real):
+        link.symlink_to(real)
+        with pytest.raises(WriterLockedError):
+            open_writer(link)

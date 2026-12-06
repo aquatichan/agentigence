@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -26,6 +27,8 @@ from typing import Any
 
 from intelligence_harness.core.canonical import DIGEST_PREFIX, canonical_json
 from intelligence_harness.core.ids import new_id
+
+EVENT_TYPE = re.compile(r"^[a-z_]+\.[a-z_]+$")  # event.schema.json
 
 
 @dataclass(frozen=True)
@@ -112,6 +115,10 @@ def append(
         raise RuntimeError("events.append must run inside a transaction")
     if not reason:
         raise ValueError("every event needs a reason")
+    if not EVENT_TYPE.match(type):
+        raise ValueError(f"event type {type!r} must match <noun>.<verb> in lower snake case")
+    if payload is not None and not isinstance(payload, dict):
+        raise ValueError("event payload must be an object")
     body = payload or {}
     payload_text = canonical_json(body).decode("utf-8")
     prev = conn.execute("SELECT hash FROM events WHERE run_id = ? ORDER BY seq DESC LIMIT 1", (run_id,)).fetchone()
@@ -166,7 +173,7 @@ def verify_chain(conn: sqlite3.Connection, run_id: str) -> int | None:
         try:
             record = _row_to_record(row)
             expected = compute_hash(record.prev_hash, record.hashed_fields())
-        except (ValueError, TypeError):
+        except Exception:  # any undecodable row is a break, never a crash
             return int(row["seq"])
         if record.prev_hash != prev_hash or record.hash != expected:
             return record.seq
