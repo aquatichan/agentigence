@@ -37,8 +37,8 @@ Run 2026-12-06 after the H06 review fixes, Python 3.13, inside `unshare -rn` (no
 
 1. ~~Cross-family review~~: done 2026-12-06. The exact model name was not recorded; add it to `spec/docs/00-decision/record/external-review/README.md` if known.
 2. Licence: Apache-2.0, confirmed by the owner 2026-12-06.
-3. The E1 decision rule and the G4 benchmark pre-registration (ASSESSMENT D9, D12): sign off before the H03 split freezes.
-4. Does outside-author portability (M6) gate the first public release, or only the portability claim? Recommendation: only the claim.
+3. E1 rule: two tiers, decided 2026-12-06 (ADR-026). Still open: the Tier 2 margin Δ and the pack size (proposed Δ = 20 points, about 210 claims), and the rest of G4 (E3, E5, E8) before H11.
+4. ~~Does M6 gate the first release?~~ Decided 2026-12-06: claim gate only (ADR-026).
 
 ## Next steps
 
