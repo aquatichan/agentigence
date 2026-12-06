@@ -1,0 +1,124 @@
+"""run.db connections.
+
+One process writes: the controller. It opens the database with
+:func:`open_writer`, which takes an exclusive advisory lock on ``<db>.lock`` for
+the life of the connection, so a second writer fails fast instead of
+interleaving. Every other process uses :func:`open_reader`, a ``mode=ro`` URI
+connection on which SQLite refuses writes.
+
+WAL mode is required and is same-host only (docs/01 §13).
+"""
+
+from __future__ import annotations
+
+import fcntl
+import os
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path
+from typing import IO
+
+SCHEMA_VERSION = 1
+BUSY_TIMEOUT_MS = 5000
+
+
+class StoreError(RuntimeError):
+    """Base class for run.db errors."""
+
+
+class WriterLockedError(StoreError):
+    """Another process already holds the writer lock."""
+
+
+class SchemaVersionError(StoreError):
+    """The database has a user_version this code does not understand."""
+
+
+def schema_sql() -> str:
+    return resources.files(__package__).joinpath("schema.sql").read_text(encoding="utf-8")
+
+
+def _configure(conn: sqlite3.Connection) -> None:
+    conn.row_factory = sqlite3.Row
+    conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+    conn.execute("PRAGMA foreign_keys=ON")
+
+
+@dataclass
+class Writer:
+    """The controller's read-write handle. Use as a context manager or call close()."""
+
+    path: Path
+    conn: sqlite3.Connection
+    _lock_file: IO[str] = field(repr=False)
+
+    def close(self) -> None:
+        try:
+            self.conn.close()
+        finally:
+            fcntl.flock(self._lock_file, fcntl.LOCK_UN)
+            self._lock_file.close()
+
+    def __enter__(self) -> Writer:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """BEGIN IMMEDIATE ... COMMIT, rolling back on any exception."""
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield self.conn
+        except BaseException:
+            self.conn.execute("ROLLBACK")
+            raise
+        else:
+            self.conn.execute("COMMIT")
+
+
+def open_writer(path: Path) -> Writer:
+    """Open (creating if needed) run.db read-write as the single writer."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_file = open(f"{path}.lock", "a+", encoding="utf-8")  # noqa: SIM115 - held for the writer's lifetime
+    try:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        lock_file.close()
+        raise WriterLockedError(f"{path} is already open for writing by another process") from exc
+    conn: sqlite3.Connection | None = None
+    try:
+        conn = sqlite3.connect(path, isolation_level=None, check_same_thread=True)
+        _configure(conn)
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
+            conn.executescript(schema_sql())
+            _configure(conn)  # executescript may reset per-connection pragmas
+        elif version != SCHEMA_VERSION:
+            raise SchemaVersionError(f"{path} has user_version={version}; expected {SCHEMA_VERSION}")
+        mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+        if str(mode).lower() != "wal":
+            raise StoreError(f"journal_mode is {mode}, WAL required")
+    except BaseException:
+        if conn is not None:
+            conn.close()
+        fcntl.flock(lock_file, fcntl.LOCK_UN)
+        lock_file.close()
+        raise
+    os.chmod(path, 0o600)
+    return Writer(path=path, conn=conn, _lock_file=lock_file)
+
+
+def open_reader(path: Path) -> sqlite3.Connection:
+    """Open run.db read-only. Writes through this connection raise sqlite3.OperationalError."""
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(path)
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, isolation_level=None)
+    _configure(conn)
+    return conn

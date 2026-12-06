@@ -1,0 +1,95 @@
+-- run.db schema, copied verbatim from spec/docs/13-data-model-and-api.md §1.
+-- Additions below the marked line enforce invariants the spec states in prose
+-- (I13: failed attempts are never deleted; artifacts are immutable). They are
+-- recorded as deviations in docs/handoffs/H02-report.md.
+PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA user_version=1;
+
+CREATE TABLE runs (
+  run_id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, workflow_digest TEXT NOT NULL,
+  lock_digest TEXT NOT NULL, mode TEXT NOT NULL CHECK (mode IN ('simulation','replay','fresh_live')),
+  state TEXT NOT NULL, budget_usd_micros INTEGER NOT NULL CHECK (budget_usd_micros > 0),
+  reserved_verification_fraction REAL NOT NULL DEFAULT 0.3,
+  policy_revision INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+
+CREATE TABLE events (                       -- append-only; enforced by trigger below
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT UNIQUE NOT NULL, run_id TEXT NOT NULL REFERENCES runs,
+  type TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL, subject_id TEXT NOT NULL,
+  from_state TEXT, to_state TEXT, reason TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}',
+  prev_hash TEXT, hash TEXT NOT NULL);
+CREATE TRIGGER events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT,'append-only'); END;
+CREATE TRIGGER events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT,'append-only'); END;
+
+CREATE TABLE obligations (
+  obligation_id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs, predicate TEXT NOT NULL,
+  parameters_json TEXT NOT NULL, scope_json TEXT NOT NULL, acceptance_policy TEXT NOT NULL,
+  origin TEXT NOT NULL, status TEXT NOT NULL, proposed_by_attempt TEXT, flow_label_json TEXT NOT NULL);
+
+CREATE TABLE tasks (
+  task_id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs, node_id TEXT NOT NULL,
+  obligation_id TEXT REFERENCES obligations, state TEXT NOT NULL, input_revision INTEGER NOT NULL DEFAULT 0,
+  lease_token INTEGER NOT NULL DEFAULT 0, lease_holder TEXT, lease_expires_at TEXT,
+  package_id TEXT NOT NULL, package_digest TEXT NOT NULL, context_policy TEXT NOT NULL,
+  max_cost_usd_micros INTEGER NOT NULL, max_wall_seconds INTEGER NOT NULL, max_attempts INTEGER NOT NULL,
+  skip_reason TEXT, UNIQUE (run_id, node_id, obligation_id));
+CREATE TABLE task_inputs (task_id TEXT REFERENCES tasks, digest TEXT NOT NULL, PRIMARY KEY (task_id, digest));
+
+CREATE TABLE grants (
+  grant_id TEXT PRIMARY KEY, principal TEXT NOT NULL, audience TEXT NOT NULL, effect TEXT NOT NULL,
+  input_digest TEXT, destinations_json TEXT NOT NULL, cost_cap_usd_micros INTEGER NOT NULL,
+  uses_remaining INTEGER NOT NULL, expires_at TEXT NOT NULL, issued_policy_revision INTEGER NOT NULL,
+  revoked_at TEXT);
+
+CREATE TABLE attempts (                     -- effect ledger
+  attempt_id TEXT PRIMARY KEY, effect_id TEXT NOT NULL, request_digest TEXT NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks, effect_class TEXT NOT NULL, receiver TEXT NOT NULL,
+  receiver_dedup_json TEXT NOT NULL, state TEXT NOT NULL, reservation_usd_micros INTEGER NOT NULL,
+  settled_usd_micros INTEGER, grant_id TEXT NOT NULL REFERENCES grants, policy_revision INTEGER NOT NULL,
+  provider_request_id TEXT, model_json TEXT, usage_json TEXT, response_artifact TEXT,
+  lease_token INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE UNIQUE INDEX attempts_effect ON attempts(effect_id) WHERE state NOT IN ('REFUSED');
+
+CREATE TABLE artifacts (digest TEXT PRIMARY KEY, artifact_id TEXT UNIQUE NOT NULL, media_type TEXT NOT NULL,
+  bytes INTEGER NOT NULL, produced_by_task TEXT, produced_by_attempt TEXT, flow_label_json TEXT NOT NULL,
+  retention TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE artifact_parents (child TEXT REFERENCES artifacts, parent TEXT NOT NULL, PRIMARY KEY (child,parent));
+
+CREATE TABLE sources (source_id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, identifier TEXT NOT NULL,
+  retrieved_at TEXT NOT NULL, content_digest TEXT NOT NULL, edition TEXT, existence_check TEXT NOT NULL,
+  source_family TEXT NOT NULL, quality TEXT NOT NULL, flow_label_json TEXT NOT NULL);
+
+CREATE TABLE claims (claim_id TEXT NOT NULL, revision INTEGER NOT NULL, run_id TEXT NOT NULL REFERENCES runs,
+  text TEXT NOT NULL, claim_type TEXT NOT NULL, claimed_scope_json TEXT NOT NULL, evidence_scope_json TEXT NOT NULL,
+  support_status TEXT NOT NULL, reproduction_level TEXT NOT NULL, status TEXT NOT NULL, supersedes TEXT,
+  date_sensitive INTEGER NOT NULL, PRIMARY KEY (claim_id, revision));
+CREATE TABLE claim_evidence (claim_id TEXT, revision INTEGER, locator_json TEXT NOT NULL, relation TEXT NOT NULL);
+
+CREATE TABLE deps (                         -- dependency index; reverse lookups by digest
+  dependent_kind TEXT NOT NULL CHECK (dependent_kind IN ('claim','review','task')),
+  dependent_id TEXT NOT NULL, dep_kind TEXT NOT NULL, dep_ref TEXT NOT NULL, dep_digest TEXT NOT NULL);
+CREATE INDEX deps_by_digest ON deps(dep_digest);
+CREATE INDEX deps_by_ref ON deps(dep_kind, dep_ref);
+
+CREATE TABLE reviews (review_id TEXT PRIMARY KEY, audit_kind TEXT NOT NULL, verdict TEXT NOT NULL,
+  deterministic INTEGER NOT NULL, independence_json TEXT NOT NULL, per_claim_json TEXT NOT NULL,
+  attempt_id TEXT, stale INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE review_subjects (review_id TEXT REFERENCES reviews, subject_id TEXT, subject_digest TEXT);
+
+CREATE TABLE objections (objection_id TEXT PRIMARY KEY, raised_by TEXT NOT NULL, kind TEXT NOT NULL,
+  statement TEXT NOT NULL, evidence_json TEXT NOT NULL, status TEXT NOT NULL, resolution_note TEXT);
+CREATE TABLE objection_claims (objection_id TEXT REFERENCES objections, claim_id TEXT);
+
+CREATE TABLE change_requests (change_id TEXT PRIMARY KEY, run_id TEXT REFERENCES runs, origin TEXT NOT NULL,
+  severity TEXT NOT NULL, severity_basis TEXT NOT NULL, description TEXT NOT NULL,
+  changed_refs_json TEXT NOT NULL, impact_json TEXT, approval_id TEXT, status TEXT NOT NULL);
+
+CREATE TABLE approvals (approval_id TEXT PRIMARY KEY, approver TEXT NOT NULL, action TEXT NOT NULL,
+  subject_id TEXT NOT NULL, input_digest TEXT NOT NULL, destination TEXT, max_cost_usd_micros INTEGER NOT NULL,
+  policy_revision INTEGER NOT NULL, granted_at TEXT NOT NULL, expires_at TEXT NOT NULL, consumed_by_event INTEGER);
+
+CREATE TABLE capability_gaps (obligation_id TEXT PRIMARY KEY, predicate TEXT NOT NULL, reason TEXT NOT NULL, logged_at TEXT NOT NULL);
+
+-- ---- additions (not in docs/13 DDL; enforce I13 and artifact immutability) ----
+CREATE TRIGGER attempts_no_delete BEFORE DELETE ON attempts BEGIN SELECT RAISE(ABORT,'attempts are never deleted (I13)'); END;
+CREATE TRIGGER artifacts_no_update BEFORE UPDATE ON artifacts BEGIN SELECT RAISE(ABORT,'artifacts are immutable'); END;
+CREATE TRIGGER artifacts_no_delete BEFORE DELETE ON artifacts BEGIN SELECT RAISE(ABORT,'artifacts are immutable'); END;
+CREATE INDEX events_by_run ON events(run_id, seq);

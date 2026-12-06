@@ -24,6 +24,7 @@ dev = [
     "mypy>=1.11",
     "datamodel-code-generator>=0.26",
     "types-jsonschema>=4.26.0.20261006",
+    "pytest-cov>=7.1.0",
 ]
 
 [build-system]
@@ -39,6 +40,7 @@ packages = ["src/intelligence_harness"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+filterwarnings = ["error"]
 markers = [
     "live: calls a real provider; needs IH_LIVE=1 and caps spend at $1",
 ]
