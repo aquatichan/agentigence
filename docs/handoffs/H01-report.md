@@ -13,6 +13,6 @@
   - Schemas ship inside the wheel (`intelligence_harness/_spec/schemas`).
   - The network guard is an audit hook, not a socket monkeypatch, because the independent review showed the monkeypatch could be bypassed.
   - A local HTTPS proxy on 127.0.0.1 was reachable, so loopback is blocked too.
-  - Licence: Apache-2.0, the spec's candidate (docs/12 §8). The owner may change it.
+  - Licence: Apache-2.0 at H01 (the spec candidate, docs/12 §8). Changed to MIT when merging into the owner's repository, which was created with an MIT LICENSE.
 - Measurements: about 2,050 lines of hand-written Python in src, tests and tools at the time of the H02 fixes; models generated. Spend $0.
 - Open issues: Windows is unsupported (`fcntl` in the writer lock), not yet documented outside CONTRIBUTING.

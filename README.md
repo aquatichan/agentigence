@@ -47,4 +47,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-Apache-2.0 (see [LICENSE](LICENSE)).
+MIT (see [LICENSE](LICENSE)). The design spec named Apache-2.0 as a candidate; the owner chose MIT when creating the repository.
