@@ -21,7 +21,7 @@ import httpx2
 
 from intelligence_harness.providers import _common
 from intelligence_harness.providers._common import UnpriceableRequest, request_object
-from intelligence_harness.providers.base import NO_DEDUP, NotSent, ReceiverDedup, Response
+from intelligence_harness.providers.base import NO_DEDUP, FirstPartyReceiver, NotSent, ReceiverDedup, Response
 
 PROVIDER = "ollama"
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
@@ -54,7 +54,7 @@ def validate(obj: dict[str, Any]) -> str:
     return model
 
 
-class OllamaAdapter:
+class OllamaAdapter(FirstPartyReceiver):
     name = "ollama.chat"
     destination = "provider:ollama-local"
     dedup: ReceiverDedup = NO_DEDUP

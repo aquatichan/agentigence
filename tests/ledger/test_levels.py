@@ -228,7 +228,7 @@ def test_review_rows_cannot_change_verdict(env: Env) -> None:
         reader.close()
 
 
-def _meta() -> dict[str, object]:
+def _meta() -> dict[str, str]:
     return {"kind": "document", "title": "t", "identifier": "x", "source_family": "f", "quality": "primary"}
 
 

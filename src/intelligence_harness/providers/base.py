@@ -40,6 +40,12 @@ class Response:
     model: dict[str, Any] | None = None
 
 
+class FirstPartyReceiver:
+    """Marker for receivers this project ships. Only their ``price()`` is trusted at zero: the broker admits a
+    zero reservation only for a first-party receiver whose own price for the request is zero (ADR-027 §4,
+    ADR-028 §1). A receiver cannot make itself free by declaring it."""
+
+
 class NotSent(Exception):
     """The request provably never left this process."""
 

@@ -32,4 +32,8 @@ def first_party_allowlist() -> dict[str, str]:
     for name in _PACKAGES:
         manifest = json.loads(root.joinpath(name, "agentigence.json").read_text(encoding="utf-8"))
         out[manifest["package"]["id"]] = package_digest(manifest)
+    # imported here because extract imports this module
+    from intelligence_harness.retrieval.extract import EXTRACTOR_ID, extractor_digest
+
+    out[EXTRACTOR_ID] = extractor_digest()  # R1 for derived sources (ADR-028 §3); never a check record's id
     return out

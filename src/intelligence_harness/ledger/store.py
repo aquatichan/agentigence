@@ -10,11 +10,15 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from intelligence_harness.checks import existence, first_party_allowlist, locator, numeric
-from intelligence_harness.core.canonical import sha256_bytes
+from intelligence_harness.core.canonical import canonical_json, sha256_bytes
 from intelligence_harness.core.ids import new_id
+from intelligence_harness.providers._common import request_object
+from intelligence_harness.retrieval import receipts as rc
+from intelligence_harness.retrieval.identity import canonical_id
 from intelligence_harness.store import events
 from intelligence_harness.store.events import utc_now
 
@@ -38,6 +42,7 @@ if TYPE_CHECKING:
     from intelligence_harness.control.controller import Controller
 
 EMPTY_DIGEST = sha256_bytes(b"")
+_RECEIPTS = "SELECT rowid AS seq, * FROM search_receipts"
 CLAIM_STATUSES = frozenset({"current", "stale", "narrowed", "unresolved", "withdrawn"})
 OBJECTION_RESOLUTIONS = frozenset(
     {"resolved_narrowed", "resolved_rejected_with_evidence", "accepted_withdrawn", "unresolved_disclosed"}
@@ -80,7 +85,8 @@ class Ledger:
             "INSERT INTO sources (source_id, kind, title, identifier, retrieved_at, content_digest, edition,"
             " existence_check,"
             " source_family, quality, flow_label_json, run_id, retrieval_kind, retrieval_ref, retrieval_digest,"
-            " requested_edition) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " requested_edition, canonical_id, retrieved_by_json, extractor_id, extractor_digest)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 rec.source_id,
                 rec.kind,
@@ -98,10 +104,87 @@ class Ledger:
                 rec.retrieval_ref,
                 rec.retrieval_digest,
                 rec.requested_edition,
+                rec.canonical_id,
+                json.dumps(list(rec.retrieved_by)),
+                rec.extractor_id,
+                rec.extractor_digest,
             ),
         )
 
-    def source_from_attempt(self, run_id: str, attempt_id: str, **meta: Any) -> SourceRecord:
+    def _source(self, conn: Any, source_id: str) -> SourceRecord:
+        row = conn.execute("SELECT * FROM sources WHERE source_id = ?", (source_id,)).fetchone()
+        if row is None:
+            raise LedgerError(f"unknown source {source_id}")
+        return _source_record(row)
+
+    def _register(
+        self, conn: Any, run_id: str, rec: SourceRecord, reason: str, payload: dict[str, Any]
+    ) -> SourceRecord:
+        """Insert ``rec``, or fold it into the run's existing source with the same canonical id (T-DR-7).
+
+        A second retrieval of the same work adds its lane to ``retrieved_by`` and stores nothing new. The one
+        exception: when the existing record is not verified and this retrieval is, the existing record takes this
+        retrieval's bytes and proof (the work was named first and fetched later). Differing verified bytes for one
+        work keep the first bytes and are recorded in the event (ADR-028 §2).
+        """
+        row = None
+        if rec.canonical_id is not None:
+            row = conn.execute(
+                "SELECT * FROM sources WHERE run_id = ? AND canonical_id = ?", (run_id, rec.canonical_id)
+            ).fetchone()
+        if row is None:
+            self._insert_source(conn, run_id, rec)
+            self._event(
+                conn,
+                run_id,
+                "source.registered",
+                rec.source_id,
+                reason,
+                {**payload, "canonical_id": rec.canonical_id, "existence_check": rec.existence_check},
+            )
+            return rec
+        old = _source_record(row)
+        lanes = tuple(dict.fromkeys([*old.retrieved_by, *rec.retrieved_by]))
+        upgrade = old.existence_check != "verified" and rec.existence_check == "verified"
+        if upgrade:
+            conn.execute(
+                "UPDATE sources SET content_digest = ?, existence_check = ?, retrieval_kind = ?, retrieval_ref = ?,"
+                " retrieval_digest = ?, retrieved_by_json = ? WHERE source_id = ?",
+                (
+                    rec.content_digest,
+                    rec.existence_check,
+                    rec.retrieval_kind,
+                    rec.retrieval_ref,
+                    rec.retrieval_digest,
+                    json.dumps(list(lanes)),
+                    old.source_id,
+                ),
+            )
+        elif lanes != old.retrieved_by:
+            conn.execute(
+                "UPDATE sources SET retrieved_by_json = ? WHERE source_id = ?", (json.dumps(list(lanes)), old.source_id)
+            )
+        differs = rec.existence_check == "verified" and not upgrade and rec.content_digest != old.content_digest
+        self._event(
+            conn,
+            run_id,
+            "source.retrieved_again",
+            old.source_id,
+            reason,
+            {
+                **payload,
+                "canonical_id": rec.canonical_id,
+                "retrieved_by": list(lanes),
+                "upgraded_to_verified": upgrade,
+                "kept_first_bytes": differs,
+                "offered_content_digest": rec.content_digest,
+            },
+        )
+        return self._source(conn, old.source_id)
+
+    def source_from_attempt(
+        self, run_id: str, attempt_id: str, *, lane: str | None = None, **meta: Any
+    ) -> SourceRecord:
         """Register a source retrieved through the broker. Existence comes from the attempt row only (T-EV-1)."""
         row = self.conn.execute(
             "SELECT a.*, t.run_id AS task_run, g.effect AS effect FROM attempts a"
@@ -114,6 +197,7 @@ class Ledger:
         attempt = dict(row)
         attempt["usage"] = json.loads(row["usage_json"]) if row["usage_json"] else {}
         state, content, reason = existence.from_attempt(attempt)
+        fields = _source_meta(meta)
         rec = SourceRecord(
             source_id=new_id("source"),
             content_digest=content or EMPTY_DIGEST,
@@ -121,22 +205,24 @@ class Ledger:
             retrieval_kind="attempt" if content else None,
             retrieval_ref=attempt_id if content else None,
             retrieval_digest=content,
-            **_source_meta(meta),
+            canonical_id=_canonical(fields["identifier"], content),
+            retrieved_by=(lane or str(row["task_id"]),),
+            **fields,
         )
         with self.c._txn() as conn:
-            self._insert_source(conn, run_id, rec)
-            self._event(
+            return self._register(
                 conn,
                 run_id,
-                "source.registered",
-                rec.source_id,
+                rec,
                 reason,
-                {"attempt_id": attempt_id, "existence_check": state, "content_digest": rec.content_digest},
+                {"attempt_id": attempt_id, "content_digest": rec.content_digest},
             )
-        return rec
 
-    def ingest_source(self, run_id: str, data: bytes, *, actor: str = "controller", **meta: Any) -> SourceRecord:
+    def ingest_source(
+        self, run_id: str, data: bytes, *, actor: str = "controller", lane: str | None = None, **meta: Any
+    ) -> SourceRecord:
         """A local file the person supplied. The ingestion event is the existence record."""
+        fields = _source_meta(meta)
         with self.c._txn() as conn:
             content = self.c.artifacts.put(
                 conn,
@@ -161,27 +247,247 @@ class Ledger:
                 retrieval_kind="ingest",
                 retrieval_ref=event_id,
                 retrieval_digest=content,
-                **_source_meta(meta),
+                canonical_id=_canonical(fields["identifier"], content),
+                retrieved_by=(lane or actor,),
+                **fields,
             )
-            self._insert_source(conn, run_id, rec)
-        return rec
+            return self._register(conn, run_id, rec, "local file ingested", {"ingest_event": event_id})
 
-    def unretrieved_source(self, run_id: str, **meta: Any) -> SourceRecord:
+    def unretrieved_source(self, run_id: str, *, lane: str = "input", **meta: Any) -> SourceRecord:
         """A source named in the input that has not been retrieved. It stays unverified."""
+        fields = _source_meta(meta)
         rec = SourceRecord(
-            source_id=new_id("source"), content_digest=EMPTY_DIGEST, existence_check="unverified", **_source_meta(meta)
+            source_id=new_id("source"),
+            content_digest=EMPTY_DIGEST,
+            existence_check="unverified",
+            canonical_id=_canonical(fields["identifier"], None),
+            retrieved_by=(lane,),
+            **fields,
         )
         with self.c._txn() as conn:
-            self._insert_source(conn, run_id, rec)
+            return self._register(conn, run_id, rec, "named in the input; not retrieved", {})
+
+    def extract_source(self, run_id: str, source_id: str, *, media_type: str | None = None) -> SourceRecord:
+        """Register the pinned extractor's text of a verified source as a derived source (ADR-028 §3).
+
+        The controller runs the extractor twice on the parent's stored bytes and refuses if the outputs differ.
+        The media type comes from the retrieval attempt's ``content-type`` unless given (ingested files need it).
+        """
+        from intelligence_harness.retrieval import extract as ex  # deferred: extract imports checks
+
+        with self.c._txn() as conn:
+            parent = self._source(conn, source_id)
+            row = conn.execute("SELECT run_id FROM sources WHERE source_id = ?", (source_id,)).fetchone()
+            if row["run_id"] != run_id:
+                raise LedgerError(f"source {source_id} is not in run {run_id}")
+            if parent.retrieval_kind not in ("attempt", "ingest") or parent.existence_check != "verified":
+                raise LedgerError("only a verified, retrieved or ingested source can be extracted")
+            if media_type is None and parent.retrieval_kind == "attempt":
+                usage = conn.execute(
+                    "SELECT usage_json FROM attempts WHERE attempt_id = ?", (parent.retrieval_ref,)
+                ).fetchone()
+                media_type = (json.loads(usage["usage_json"] or "{}") if usage else {}).get("content_type")
+            if not media_type:
+                raise LedgerError("the media type of the parent is unknown; pass media_type")
+            ex_digest = ex.extractor_digest()
+            if self.allow.get(ex.EXTRACTOR_ID) != ex_digest:
+                raise LedgerError("the extractor is not in the allowlist at its current digest")
+            data = self.c.artifacts.read(parent.content_digest)
+            try:
+                text = ex.extract(data, media_type)
+                again = ex.extract(data, media_type)
+            except ValueError as exc:
+                raise LedgerError(f"extraction failed: {exc}") from None
+            if text != again:
+                raise LedgerError("extraction did not reproduce on the same bytes")
+            text_digest = self.c.artifacts.put(
+                conn,
+                text,
+                media_type="text/plain; charset=utf-8",
+                flow_label={"untrusted": True},
+                parents=[parent.content_digest],
+            )
+            rec = SourceRecord(
+                source_id=new_id("source"),
+                kind=parent.kind,
+                title=parent.title,
+                identifier=parent.identifier,
+                content_digest=text_digest,
+                existence_check="verified",
+                source_family=parent.source_family,
+                quality=parent.quality,
+                edition=parent.edition,
+                requested_edition=parent.requested_edition,
+                retrieval_kind="extraction",
+                retrieval_ref=parent.source_id,
+                retrieval_digest=text_digest,
+                canonical_id=f"{parent.canonical_id or parent.content_digest}#text@{ex_digest[7:23]}",
+                retrieved_by=parent.retrieved_by,
+                extractor_id=ex.EXTRACTOR_ID,
+                extractor_digest=ex_digest,
+            )
+            return self._register(
+                conn,
+                run_id,
+                rec,
+                "text extracted by the pinned extractor; re-run reproduced it",
+                {
+                    "parent": parent.source_id,
+                    "parent_digest": parent.content_digest,
+                    "extractor_id": ex.EXTRACTOR_ID,
+                    "extractor_digest": ex_digest,
+                    "media_type": media_type,
+                    "reproduced": True,
+                    "content_digest": text_digest,
+                },
+            )
+
+    # ------------------------------------------------------------------ search receipts and gap freshness
+
+    def record_search_receipt(self, run_id: str, attempt_id: str, request: bytes) -> rc.Receipt:
+        """Turn a settled search attempt into a ``search-receipt.v1`` artifact (ADR-028 §4). Idempotent per attempt.
+
+        ``request`` must be the bytes the broker sent: its digest is checked against the attempt's request digest.
+        """
+        from intelligence_harness.retrieval.results import PARSERS, parse
+
+        existing = self.conn.execute(_RECEIPTS + " WHERE attempt_id = ?", (attempt_id,)).fetchone()
+        if existing is not None:
+            if existing["run_id"] != run_id:
+                raise LedgerError(f"attempt {attempt_id} is not in run {run_id}")
+            return _receipt(existing)
+        row = self.conn.execute(
+            "SELECT a.*, t.run_id AS task_run, g.effect AS effect FROM attempts a"
+            " JOIN tasks t ON t.task_id = a.task_id JOIN grants g ON g.grant_id = a.grant_id WHERE attempt_id = ?",
+            (attempt_id,),
+        ).fetchone()
+        if row is None or row["task_run"] != run_id:
+            raise LedgerError(f"attempt {attempt_id} is not in run {run_id}")
+        receiver = str(row["receiver"])
+        if receiver not in PARSERS:
+            raise LedgerError(f"{receiver} is not a search receiver")
+        usage = json.loads(row["usage_json"] or "{}")
+        status = usage.get("http_status")
+        if row["state"] != "SETTLED" or not isinstance(status, int) or not 200 <= status < 300:
+            raise LedgerError(f"search attempt is {row['state']} with HTTP {status}; no receipt")
+        sent = sha256_bytes(canonical_json([receiver, row["effect"], sha256_bytes(request)]))
+        if sent != row["request_digest"]:
+            raise LedgerError("request bytes do not match the attempt's request digest")
+        try:
+            obj = request_object(request)
+            results, corpus_version = parse(receiver, self.c.artifacts.read(row["response_artifact"]))
+        except ValueError as exc:
+            raise LedgerError(f"search response cannot be parsed: {type(exc).__name__}") from None
+        searched_at = str(usage.get("recorded_at") or row["updated_at"])
+        query, params, key = rc.query_parts(receiver, obj)
+        ids = sorted({r.canonical_id for r in results})
+        receipt_id = new_id("receipt")
+        body = {
+            "schema": rc.SCHEMA,
+            "receipt_id": receipt_id,
+            "run_id": run_id,
+            "receiver": receiver,
+            "query": query,
+            "params": params,
+            "query_key": key,
+            "request_digest": row["request_digest"],
+            "corpus": {"receiver": receiver, "version": corpus_version or searched_at[:10]},
+            "searched_at": searched_at,
+            "result_count": len(results),
+            "canonical_ids": ids,
+            "attempt_id": attempt_id,
+            "response_digest": row["response_artifact"],
+        }
+        with self.c._txn() as conn:
+            art = self.c.artifacts.put(
+                conn,
+                canonical_json(body),
+                media_type="application/json",
+                flow_label={"untrusted": True},
+                parents=[row["response_artifact"]],
+            )
+            conn.execute(
+                "INSERT INTO search_receipts (receipt_id, run_id, receiver, query_key, searched_at, artifact_digest,"
+                " attempt_id, results_json) VALUES (?,?,?,?,?,?,?,?)",
+                (receipt_id, run_id, receiver, key, searched_at, art, attempt_id, json.dumps(ids)),
+            )
             self._event(
                 conn,
                 run_id,
-                "source.registered",
-                rec.source_id,
-                "named in the input; not retrieved",
-                {"existence_check": "unverified"},
+                "search.receipt_recorded",
+                receipt_id,
+                f"{receiver}: {len(ids)} results",
+                {"attempt_id": attempt_id, "artifact": art, "query_key": key, "searched_at": searched_at},
             )
-        return rec
+            got = conn.execute(_RECEIPTS + " WHERE receipt_id = ?", (receipt_id,)).fetchone()
+        return _receipt(got)
+
+    def receipts(self, run_id: str) -> dict[str, rc.Receipt]:
+        rows = self.conn.execute(_RECEIPTS + " WHERE run_id = ? ORDER BY rowid", (run_id,))
+        return {r["receipt_id"]: _receipt(r) for r in rows}
+
+    def disposition(self, run_id: str, canonical: str, *, actor: str, note: str) -> None:
+        """A human records that a work a later search found is irrelevant to the gap or already covered."""
+        if not actor.startswith("human:"):
+            raise LedgerError("only a human may disposition a search result")
+        if not note.strip():
+            raise LedgerError("a disposition needs a note")
+        with self.c._txn() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO search_dispositions (run_id, canonical_id, actor, note, created_at)"
+                " VALUES (?,?,?,?,?)",
+                (run_id, canonical, actor, note, utc_now()),
+            )
+            self._event(conn, run_id, "search.dispositioned", canonical, note[:200], {}, actor=actor)
+
+    def dispositioned(self, run_id: str, snap: LedgerSnapshot | None = None) -> set[str]:
+        """Canonical ids a human dispositioned, plus those of sources that a current claim cites (a claim about it)."""
+        out = {
+            r["canonical_id"]
+            for r in self.conn.execute("SELECT canonical_id FROM search_dispositions WHERE run_id = ?", (run_id,))
+        }
+        snap = snap or self.snapshot(run_id)
+        for claim in snap.claims:
+            if claim.status != "current":
+                continue
+            for ev in claim.evidence:
+                src = snap.sources.get(ev.locator.source_id)
+                while src is not None and src.retrieval_kind == "extraction":
+                    src = snap.sources.get(src.retrieval_ref or "")
+                if src is not None and src.canonical_id:
+                    out.add(src.canonical_id)
+        return out
+
+    def refresh_gaps(
+        self, run_id: str, *, now: datetime | None = None, max_age_days: int = rc.MAX_RECEIPT_AGE_DAYS
+    ) -> list[str]:
+        """G2: mark stale every current gap claim whose receipts expired or were overtaken by unreviewed results.
+
+        Each stale claim gets a controller objection (kind ``omission``) naming the reason. Returns the claim refs
+        made stale. The gate reports a stale claim as STALE until it is revised on fresh receipts.
+        """
+        now = now or datetime.now(UTC)
+        made_stale: list[str] = []
+        with self.c._txn():
+            snap = self.snapshot(run_id)
+            receipts = self.receipts(run_id)
+            done = self.dispositioned(run_id, snap)
+            for claim in snap.claims:
+                if claim.status != "current":
+                    continue
+                findings = rc.gap_findings(claim, receipts, done, now, max_age_days)
+                if not findings:
+                    continue
+                for reason, statement in findings:
+                    self._ensure_objection(run_id, snap, claim, "omission", f"gap freshness: {reason}: {statement}")
+                self.set_status(
+                    claim.claim_id,
+                    "stale",
+                    actor="controller",
+                    reason="gap freshness: " + ", ".join(sorted({r for r, _ in findings})),
+                )
+                made_stale.append(claim.ref)
+        return made_stale
 
     # ------------------------------------------------------------------ claims
 
@@ -574,21 +880,7 @@ class Ledger:
         ).fetchall()
         claims = tuple(self._claim(r) for r in rows)
         sources = {
-            r["source_id"]: SourceRecord(
-                source_id=r["source_id"],
-                kind=r["kind"],
-                title=r["title"],
-                identifier=r["identifier"],
-                content_digest=r["content_digest"],
-                existence_check=r["existence_check"],
-                source_family=r["source_family"],
-                quality=r["quality"],
-                edition=r["edition"],
-                requested_edition=r["requested_edition"],
-                retrieval_kind=r["retrieval_kind"],
-                retrieval_ref=r["retrieval_ref"],
-                retrieval_digest=r["retrieval_digest"],
-            )
+            r["source_id"]: _source_record(r)
             for r in self.conn.execute("SELECT * FROM sources WHERE run_id = ?", (run_id,))
         }
         reviews = []
@@ -859,6 +1151,49 @@ def _source_meta(meta: Mapping[str, Any]) -> dict[str, Any]:
     if missing:
         raise LedgerError(f"missing source fields {sorted(missing)}")
     return dict(meta)
+
+
+def _canonical(identifier: str, content: str | None) -> str | None:
+    """ADR-028 §2. An identifier that is not a DOI, arXiv id or URL (a local path) falls back to the bytes."""
+    try:
+        return canonical_id(identifier, content_digest=content)
+    except ValueError:
+        return None
+
+
+def _receipt(r: Any) -> rc.Receipt:
+    return rc.Receipt(
+        receipt_id=r["receipt_id"],
+        receiver=r["receiver"],
+        query_key=r["query_key"],
+        searched_at=r["searched_at"],
+        artifact_digest=r["artifact_digest"],
+        attempt_id=r["attempt_id"],
+        canonical_ids=tuple(json.loads(r["results_json"])),
+        seq=int(r["seq"]),
+    )
+
+
+def _source_record(r: Any) -> SourceRecord:
+    return SourceRecord(
+        source_id=r["source_id"],
+        kind=r["kind"],
+        title=r["title"],
+        identifier=r["identifier"],
+        content_digest=r["content_digest"],
+        existence_check=r["existence_check"],
+        source_family=r["source_family"],
+        quality=r["quality"],
+        edition=r["edition"],
+        requested_edition=r["requested_edition"],
+        retrieval_kind=r["retrieval_kind"],
+        retrieval_ref=r["retrieval_ref"],
+        retrieval_digest=r["retrieval_digest"],
+        canonical_id=r["canonical_id"],
+        retrieved_by=tuple(json.loads(r["retrieved_by_json"] or "[]")),
+        extractor_id=r["extractor_id"],
+        extractor_digest=r["extractor_digest"],
+    )
 
 
 def _pad(digests: Sequence[str], n: int) -> list[str | None]:

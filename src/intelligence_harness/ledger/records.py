@@ -126,16 +126,24 @@ class SourceRecord:
     quality: str
     edition: str | None = None
     requested_edition: str | None = None
-    retrieval_kind: Literal["attempt", "ingest"] | None = None
-    retrieval_ref: str | None = None
+    retrieval_kind: Literal["attempt", "ingest", "extraction"] | None = None
+    retrieval_ref: str | None = None  # attempt id, ingestion event id, or (extraction) the parent source id
     retrieval_digest: str | None = None
+    canonical_id: str | None = None  # ADR-028 §2: one source per canonical id per run (T-DR-7)
+    retrieved_by: tuple[str, ...] = ()  # the lanes that retrieved it
+    extractor_id: str | None = None  # extraction only (ADR-028 §3)
+    extractor_digest: str | None = None
 
     def to_json(self) -> dict[str, Any]:
-        return dict(self.__dict__)
+        out = dict(self.__dict__)
+        out["retrieved_by"] = list(self.retrieved_by)
+        return out
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> SourceRecord:
-        return cls(**dict(data))
+        fields = dict(data)
+        fields["retrieved_by"] = tuple(fields.get("retrieved_by") or ())
+        return cls(**fields)
 
 
 @dataclass(frozen=True)

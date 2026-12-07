@@ -12,6 +12,7 @@ Amounts are integer micro-dollars. A price per million tokens times a token coun
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -64,6 +65,14 @@ class PriceTable:
     source: str
     models: Mapping[str, Mapping[str, tuple[Tier, ...]]]
     digest: str
+    fees: Mapping[str, Mapping[str, Decimal]] = dataclasses.field(default_factory=dict)
+
+    def fee(self, provider: str, item: str) -> int:
+        """A per-request fee in micro-dollars (ADR-028 §6). An unknown fee is an error, never zero."""
+        try:
+            return _ceil(self.fees[provider][item] * 1_000_000)
+        except KeyError:
+            raise UnpricedModel(f"no fee for {provider}/{item} in the price table of {self.as_of}") from None
 
     def tiers(self, provider: str, model: str) -> tuple[Tier, ...]:
         try:
@@ -123,7 +132,14 @@ def _parse(raw: Mapping[str, Any]) -> PriceTable:
             if any(x is None for x in limits) or limits != sorted(limits):  # type: ignore[type-var]
                 raise ValueError(f"price table: {provider}/{model} tiers must be in ascending order")
             models[provider][model] = tuple(tiers)
-    return PriceTable(as_of=raw["as_of"], source=raw["source"], models=models, digest=digest(dict(raw)))
+    fees: dict[str, dict[str, Decimal]] = {}
+    for provider, spec in (raw.get("fees") or {}).items():
+        if not isinstance(spec, dict) or not isinstance(spec.get("source"), str) or not spec["source"]:
+            raise ValueError(f"price table: fees.{provider} needs a source")
+        fees[provider] = {str(k): Decimal(str(v)) for k, v in (spec.get("items") or {}).items()}
+        if any(v < 0 for v in fees[provider].values()):
+            raise ValueError(f"price table: negative fee for {provider}")
+    return PriceTable(as_of=raw["as_of"], source=raw["source"], models=models, digest=digest(dict(raw)), fees=fees)
 
 
 def load_prices(path: Path | None = None) -> PriceTable:

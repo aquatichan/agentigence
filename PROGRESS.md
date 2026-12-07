@@ -18,12 +18,13 @@ Last updated: 2026-12-07.
 | G2/G3 H06 parts | Specified | [ADR-024](docs/adr/ADR-024-assurance-predicates-r0-r2.md), [ADR-025](docs/adr/ADR-025-gates-export-scope.md) | R0–R2 predicates and revocation; gate aggregation, export path, PARTIAL rendering, scope order |
 | H06 Ledger, checks, gates (R0–R2) | Done, reviewed | [report](docs/handoffs/H06-report.md), [review](docs/reviews/2026-12-06-H06-review.md) | 2 blockers + 8 majors found and fixed with regression tests; T-EV-4 waits for H08 |
 | H07 Provider adapters and routing | Done, reviewed | [report](docs/handoffs/H07-report.md), [review](docs/reviews/2026-12-07-H07-review.md), [ADR-027](docs/adr/ADR-027-provider-adapters-pricing-pins.md) | Review: 1 blocker + 7 majors, fixed with regression tests (M7 documented: pin enforcement lands with H11). Live test not run: no credentials here |
-| H07b, H08, H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
+| H07b Retrieval | Implemented, in review | [ADR-028](docs/adr/ADR-028-retrieval-identity-extraction-freshness.md) | Fetch, OpenAlex, Crossref, arXiv, Tavily (owner's choice) and Brave receivers; record/replay; canonical identity (T-DR-7); pinned extraction; receipts and gap freshness (G2). Live tests not run |
+| H08, H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
 | H03 Task pack | Not started | | Needs a second human labeller |
 
 ## Last verified test run
 
-Run 2026-12-07 after the H07 review fixes, Python 3.13, inside `unshare -rn` (no network): 572 passed, 1 skipped (the opt-in live provider test). ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions on a6b935f: [run 47745832961](https://github.com/aquatichan/agentigence/actions/runs/47745832961), all three jobs passed (Linux 3.12/3.13 offline, macOS 15 3.13), with the `openai` extra installed.
+Run 2026-12-07 with H07b implemented (before its review), Python 3.13, inside `unshare -rn` (no network): 651 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions on a6b935f: [run 47745832961](https://github.com/aquatichan/agentigence/actions/runs/47745832961), all three jobs passed (Linux 3.12/3.13 offline, macOS 15 3.13), with the `openai` extra installed.
 
 ## What changed after the external review (2026-12-06)
 

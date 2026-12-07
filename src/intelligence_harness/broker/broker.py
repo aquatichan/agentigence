@@ -27,7 +27,7 @@ from intelligence_harness.control.controller import UNTRUSTED_LABEL, Controller,
 from intelligence_harness.control.states import RUN_ACCEPTS_LEASES
 from intelligence_harness.core.canonical import canonical_json, sha256_bytes
 from intelligence_harness.core.ids import new_id
-from intelligence_harness.providers.base import NotSent, Receiver, Response
+from intelligence_harness.providers.base import FirstPartyReceiver, NotSent, Receiver, Response
 from intelligence_harness.store import events
 
 from . import netguard
@@ -89,11 +89,9 @@ def _exposure(receiver: Receiver, request: bytes) -> int | str | None:
         return f"request cannot be priced: {type(exc).__name__}"
 
 
-def _cost_free(receiver: Receiver) -> bool:
-    """Cost-free is decided by class, not by the receiver's own claim (ADR-027 §4)."""
-    from intelligence_harness.providers.ollama import OllamaAdapter
-
-    return isinstance(receiver, OllamaAdapter)
+def _cost_free(receiver: Receiver, exposure: int | str | None) -> bool:
+    """Zero is admitted only for a first-party receiver whose own price for this request is zero (ADR-028 §1)."""
+    return isinstance(receiver, FirstPartyReceiver) and exposure == 0
 
 
 def effect_id(run_id: str, task_id: str, input_revision: int, call_seq: int, epoch: int) -> str:
@@ -326,8 +324,8 @@ class Broker:
         elif exposure is not None and req.max_cost_usd_micros < exposure:
             # The reservation must cover the receiver's own maximum exposure (master architecture §6.2, ADR-027).
             reason = f"reservation {req.max_cost_usd_micros} is below the receiver's maximum exposure {exposure}"
-        elif req.max_cost_usd_micros < 0 or (req.max_cost_usd_micros == 0 and not _cost_free(receiver)):
-            # Zero is admitted only for a receiver that is cost-free by class (a loopback Ollama, ADR-027).
+        elif req.max_cost_usd_micros < 0 or (req.max_cost_usd_micros == 0 and not _cost_free(receiver, exposure)):
+            # Zero is admitted only for a first-party receiver that prices this request at zero (ADR-027, ADR-028).
             reason = "uncapped or zero-cost reservation refused"
         elif self.rules.check_budget:
             reason = self._budget_problem(run_id, task, grant_id, req.max_cost_usd_micros)

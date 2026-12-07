@@ -134,7 +134,7 @@ CREATE TRIGGER task_results_no_delete BEFORE DELETE ON task_results BEGIN SELECT
 -- v3 (H06, ADR-024, ADR-025): ledger provenance. Who wrote a review and with which checker decides
 -- whether it can count as a check record; sources name the record that proves their bytes.
 ALTER TABLE sources ADD COLUMN run_id TEXT REFERENCES runs;
-ALTER TABLE sources ADD COLUMN retrieval_kind TEXT CHECK (retrieval_kind IN ('attempt','ingest'));
+ALTER TABLE sources ADD COLUMN retrieval_kind TEXT CHECK (retrieval_kind IN ('attempt','ingest','extraction'));
 ALTER TABLE sources ADD COLUMN retrieval_ref TEXT;
 ALTER TABLE sources ADD COLUMN retrieval_digest TEXT;
 ALTER TABLE reviews ADD COLUMN run_id TEXT REFERENCES runs;
@@ -165,3 +165,22 @@ CREATE TRIGGER review_subjects_no_update BEFORE UPDATE ON review_subjects
 CREATE TRIGGER review_subjects_no_delete BEFORE DELETE ON review_subjects
   BEGIN SELECT RAISE(ABORT,'review subjects are immutable'); END;
 ALTER TABLE sources ADD COLUMN requested_edition TEXT;
+-- v4 (H07b, ADR-028): one source per work per run (T-DR-7); derived (extracted) sources name their extractor;
+-- search receipts and dispositions for gap freshness (G2).
+ALTER TABLE sources ADD COLUMN canonical_id TEXT;
+ALTER TABLE sources ADD COLUMN retrieved_by_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE sources ADD COLUMN extractor_id TEXT;
+ALTER TABLE sources ADD COLUMN extractor_digest TEXT;
+CREATE UNIQUE INDEX sources_run_canonical ON sources(run_id, canonical_id) WHERE canonical_id IS NOT NULL;
+CREATE TABLE search_receipts (receipt_id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs,
+  receiver TEXT NOT NULL, query_key TEXT NOT NULL, searched_at TEXT NOT NULL,
+  artifact_digest TEXT NOT NULL REFERENCES artifacts(digest), attempt_id TEXT NOT NULL UNIQUE REFERENCES attempts,
+  results_json TEXT NOT NULL);
+CREATE TRIGGER search_receipts_no_update BEFORE UPDATE ON search_receipts
+  BEGIN SELECT RAISE(ABORT,'receipts are immutable'); END;
+CREATE TRIGGER search_receipts_no_delete BEFORE DELETE ON search_receipts
+  BEGIN SELECT RAISE(ABORT,'receipts are immutable'); END;
+CREATE TABLE search_dispositions (run_id TEXT NOT NULL REFERENCES runs, canonical_id TEXT NOT NULL,
+  actor TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (run_id, canonical_id));
+CREATE TRIGGER search_dispositions_no_delete BEFORE DELETE ON search_dispositions
+  BEGIN SELECT RAISE(ABORT,'dispositions are never deleted'); END;

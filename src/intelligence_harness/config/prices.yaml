@@ -25,3 +25,24 @@ models:
   openai: {}
   # Local models cost nothing to call (docs/09 §1). No entry is needed.
   ollama: {}
+# Per-request fees for search and retrieval receivers (ADR-028 §6), USD per request.
+# Each entry names its own source and the date it was checked.
+fees:
+  openalex:
+    source: "https://help.openalex.org/api-reference/authentication (fetched 2026-12-07): singleton 0, list 0.0001, search 0.001"
+    items: {singleton: "0", list: "0.0001", search: "0.001"}
+  crossref:
+    source: "https://crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/ (2026-12-07): free, no signup"
+    items: {singleton: "0", list: "0"}
+  arxiv:
+    source: "https://info.arxiv.org/help/api/tou.html (2026-12-07): free; one request every three seconds"
+    items: {query: "0"}
+  public_web:
+    source: "plain HTTP GET of a public URL: no fee"
+    items: {fetch: "0"}
+  tavily:
+    source: "https://docs.tavily.com/documentation/api-credits (fetched 2026-12-07): basic search 1 credit, advanced 2; pay-as-you-go $0.008 per credit; 1,000 free credits a month"
+    items: {search_basic: "0.008", search_advanced: "0.016"}
+  brave:
+    source: "https://api-dashboard.search.brave.com/app/documentation/pricing (fetched 2026-12-07): $5.00 per 1,000 requests"
+    items: {web_search: "0.005"}

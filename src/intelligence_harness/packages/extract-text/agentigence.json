@@ -1,0 +1,38 @@
+{
+ "schema_version": "0.1",
+ "lineage": {
+  "parent": null,
+  "change_summary": "initial",
+  "changed_paths": [],
+  "inherits_results": false
+ },
+ "provides": [],
+ "requested_grants": [],
+ "resources": {
+  "timeout_seconds": 60,
+  "max_turns": 1,
+  "max_output_bytes": 50000000
+ },
+ "dependencies": [],
+ "evaluation": {
+  "conformance_fixtures": "tests/retrieval/",
+  "known_failures": "KNOWN_FAILURES.md",
+  "results": []
+ },
+ "package": {
+  "id": "agentigence/extract-text",
+  "type": "tool_adapter",
+  "version": "0.1.0",
+  "display_name": "Text extraction",
+  "description": "Deterministic text from stored plain text, HTML and PDF bytes. Its digest covers this manifest, the module and the pypdf version; locators into extracted text depend on it.",
+  "license": "Apache-2.0",
+  "maintainers": [
+   "agentigence maintainers"
+  ]
+ },
+ "execution": {
+  "kind": "deterministic_python",
+  "entry": "intelligence_harness.retrieval.extract",
+  "trusted_first_party": true
+ }
+}

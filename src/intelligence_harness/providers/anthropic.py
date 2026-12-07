@@ -23,7 +23,7 @@ from typing import Any
 
 from intelligence_harness.providers import _common
 from intelligence_harness.providers._common import UnpriceableRequest, request_object, utf8_len
-from intelligence_harness.providers.base import NO_DEDUP, NotSent, ReceiverDedup, Response
+from intelligence_harness.providers.base import NO_DEDUP, FirstPartyReceiver, NotSent, ReceiverDedup, Response
 from intelligence_harness.providers.pricing import PriceTable, UnpricedModel, Usage, load_prices
 
 PROVIDER = "anthropic"
@@ -185,7 +185,7 @@ def settle(
     return cost, record, model
 
 
-class AnthropicMessagesAdapter:
+class AnthropicMessagesAdapter(FirstPartyReceiver):
     name = "anthropic.messages"
     destination = "provider:anthropic"
     dedup: ReceiverDedup = NO_DEDUP  # no idempotency key, no lookup of lost requests (docs/09 §1)

@@ -20,7 +20,7 @@ from typing import Any
 
 from intelligence_harness.providers import _common
 from intelligence_harness.providers._common import UnpriceableRequest, request_object, utf8_len
-from intelligence_harness.providers.base import NO_DEDUP, NotSent, ReceiverDedup, Response
+from intelligence_harness.providers.base import NO_DEDUP, FirstPartyReceiver, NotSent, ReceiverDedup, Response
 from intelligence_harness.providers.pricing import PriceTable, UnpricedModel, Usage, load_prices
 
 PROVIDER = "openai"
@@ -153,7 +153,7 @@ def settle(
     return cost, record, model
 
 
-class OpenAIResponsesAdapter:
+class OpenAIResponsesAdapter(FirstPartyReceiver):
     name = "openai.responses"
     destination = "provider:openai"
     dedup: ReceiverDedup = NO_DEDUP
