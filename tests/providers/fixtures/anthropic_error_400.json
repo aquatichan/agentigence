@@ -1,0 +1,4 @@
+{
+  "headers": {"request-id": "req_011CTestFixture0400", "content-type": "application/json"},
+  "body": {"type": "error", "error": {"type": "invalid_request_error", "message": "max_tokens: field required"}, "request_id": "req_011CTestFixture0400"}
+}

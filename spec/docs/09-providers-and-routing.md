@@ -7,7 +7,7 @@ Facts below were checked against official documentation on 2026-12-05 ([00-decis
 1. Disable SDK retries. The broker owns retry decisions (master architecture §6).
 2. Report `receiver_dedup` honestly. For hosted model APIs v0.1 assumes `supports_idempotency_key=false, supports_lookup=false` unless verified for that endpoint.
 3. Return the provider request id, the returned model id (not just the requested alias), usage, and a definite pre-send vs post-send failure classification.
-4. Compute `price()` as maximum exposure: input tokens counted locally × input price, plus `max_tokens` × output price, plus any tool fees. The price table is a versioned file under `config/prices.yaml` with a date. Each settled amount records the price-table digest.
+4. Compute `price()` as maximum exposure: a local upper bound on input tokens × the dearest input rate the request can trigger, plus `max_tokens` × output price, plus any tool fees. v0.1 bounds input tokens by UTF-8 bytes plus framing, and refuses requests whose cost the bytes cannot bound (images, documents, server tools, regional or fast pricing). Reconciled 2026-12-07, ADR-027 in the implementation repo. The price table is a versioned file under `config/prices.yaml` with a date. Each settled amount records the price-table digest.
 5. Never log prompt or response text by default.
 
 | Adapter | Package | Retry setting | Verified facts that matter |
@@ -45,7 +45,7 @@ policies:
 pin_policy: "dated snapshot ids only; aliases rejected at compile time for evaluation runs"
 ```
 
-Model ids are deliberately left as placeholders, because current snapshot names change. `ih doctor` refuses an evaluation run whose routing uses an undated alias.
+Model ids are deliberately left as placeholders, because current snapshot names change. `ih doctor` refuses an evaluation run whose routing uses an undated alias. Since the 4.6 generation, Anthropic's dateless ids are themselves pinned snapshots, so the implemented rule is "pinned snapshot", not "dated": a dated id, or a dateless id listed in `pinned_snapshots` with the provider page that says it is pinned; never an id containing `latest` (ADR-027, 2026-12-07).
 
 ## 3. Cross-family review: how it is labelled
 

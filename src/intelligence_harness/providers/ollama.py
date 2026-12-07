@@ -1,0 +1,110 @@
+"""OllamaAdapter: a local Ollama server's ``/api/chat`` as a broker receiver (docs/09 §1).
+
+Local calls cost nothing, so the adapter declares ``cost_free`` and the broker admits it with a zero reservation.
+That is safe only if the server is really local: Ollama's cloud models are billed, so the adapter refuses any
+base URL whose host is not a loopback address. The output is not deterministic even though the cost is zero.
+
+No retries: the adapter makes exactly one HTTP request per invoke, through an httpx2 client whose transport has
+``retries=0``. ``stream`` must be stated as false in the request (Ollama streams by default).
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx2
+
+from intelligence_harness.providers import _common
+from intelligence_harness.providers._common import UnpriceableRequest, is_pre_send, request_object
+from intelligence_harness.providers.base import NO_DEDUP, NotSent, ReceiverDedup, Response, Uncertain
+
+PROVIDER = "ollama"
+DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+ALLOWED_KEYS = frozenset({"model", "messages", "format", "options", "stream", "keep_alive", "think", "tools"})
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def validate(obj: dict[str, Any]) -> str:
+    extra = set(obj) - ALLOWED_KEYS
+    if extra:
+        raise UnpriceableRequest(f"unsupported request fields: {sorted(extra)}")
+    if obj.get("stream") is not False:
+        raise ValueError("stream must be false")
+    model = obj.get("model")
+    if not isinstance(model, str) or not model:
+        raise ValueError("model is required")
+    if str(model).endswith("-cloud") or ":cloud" in model:
+        raise UnpriceableRequest("Ollama cloud models are billed and not supported by the local adapter")
+    messages = obj.get("messages")
+    if not isinstance(messages, list) or not messages:
+        raise ValueError("messages must be a non-empty list")
+    return model
+
+
+class OllamaAdapter:
+    name = "ollama.chat"
+    destination = "provider:ollama-local"
+    dedup: ReceiverDedup = NO_DEDUP
+    cost_free = True
+    max_retries = 0
+
+    def __init__(self, base_url: str = DEFAULT_BASE_URL, *, transport: httpx2.BaseTransport | None = None) -> None:
+        parts = urlsplit(base_url)
+        if parts.scheme not in ("http", "https") or not parts.hostname or not _is_loopback(parts.hostname):
+            raise ValueError(f"{self.name}: base_url must be a loopback http(s) URL, got {base_url!r}")
+        self.base_url = base_url.rstrip("/")
+        self._client = httpx2.Client(
+            transport=transport or httpx2.HTTPTransport(retries=0),
+            timeout=httpx2.Timeout(600.0, connect=5.0),
+            trust_env=False,  # never route a local call through a proxy
+        )
+        _common.quiet_sdk_loggers()
+
+    def price(self, request: bytes) -> int:
+        validate(request_object(request))
+        return 0
+
+    def invoke(self, effect_id: str, request: bytes) -> Response:
+        try:
+            obj = request_object(request)
+            requested = validate(obj)
+        except ValueError as exc:
+            raise NotSent(f"request refused before send: {type(exc).__name__}") from None
+        try:
+            http = self._client.post(
+                f"{self.base_url}/api/chat", content=request, headers={"content-type": "application/json"}
+            )
+        except httpx2.TransportError as exc:
+            kind = type(exc).__name__
+            if is_pre_send(exc):
+                raise NotSent(f"{self.name}: {kind} before the request was written") from None
+            raise Uncertain(f"{self.name}: {kind} after the request may have been written") from None
+        body = http.content
+        usage: dict[str, Any] = {}
+        model: dict[str, Any] | None = None
+        if 200 <= http.status_code < 300:
+            try:
+                out = json.loads(body)
+                usage = {
+                    "input_tokens": int(out.get("prompt_eval_count") or 0),
+                    "output_tokens": int(out.get("eval_count") or 0),
+                    "done_reason": out.get("done_reason"),
+                }
+                returned = str(out["model"])
+                model = {"provider": PROVIDER, "provider_family": None, "requested": requested, "returned": returned}
+            except (ValueError, KeyError, TypeError, AttributeError):
+                usage = {"flags": ["unparsed_response"]}
+        return Response(
+            status=http.status_code, body=body, cost_usd_micros=0, request_id=None, usage=usage, model=model
+        )

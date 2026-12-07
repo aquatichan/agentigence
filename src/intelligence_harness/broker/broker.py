@@ -302,7 +302,10 @@ class Broker:
             reason = "grant issued under an older policy revision"
         elif receiver.destination not in destinations or receiver.destination not in permitted:
             reason = f"flow: destination {receiver.destination} not permitted by both the grant and the run's data"
-        elif req.max_cost_usd_micros <= 0:
+        elif req.max_cost_usd_micros < 0 or (
+            req.max_cost_usd_micros == 0 and not getattr(receiver, "cost_free", False)
+        ):
+            # Zero is admitted only for a receiver that declares itself cost-free (a loopback Ollama, ADR-027).
             reason = "uncapped or zero-cost reservation refused"
         elif self.rules.check_budget:
             reason = self._budget_problem(run_id, task, grant_id, req.max_cost_usd_micros)

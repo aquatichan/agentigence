@@ -16,3 +16,4 @@ ADR-001 to ADR-014 live in `spec/docs/16-adrs.md`. This folder continues the num
 | [024](ADR-024-assurance-predicates-r0-r2.md) | Assurance predicates R0–R2 by required records; R2 reconciled with docs/07; revocation table (gate G3, H06 part) | Proposed 2026-12-06 |
 | [025](ADR-025-gates-export-scope.md) | Gate aggregation, gates on the export path, PARTIAL rendering, computable scope order (gate G2, H06 part) | Proposed 2026-12-06 |
 | [026](ADR-026-e1-two-tier-rule-and-portability.md) | E1 two-tier decision rule (infrastructure vs product), abstention/abort scoring, cap vs realised spend; M6 portability is a claim gate only (G4 part) | Accepted 2026-12-06 by owner decision (Δ = 20 points) |
+| [027](ADR-027-provider-adapters-pricing-pins.md) | Provider adapters: boundable requests only, byte-bounded input pricing, cost-free loopback receivers, pinned-snapshot rule for dateless ids (H07) | Proposed 2026-12-07; amends docs/09 §1-2 |

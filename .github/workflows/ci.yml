@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install from lock
-        run: uv sync --locked
+        run: uv sync --locked --extra openai
       - name: Lint
         run: |
           uv run ruff check .
@@ -50,4 +50,4 @@ jobs:
           "$(id -un)" "$PATH"
       - name: Tests (audit-hook guard only)
         if: runner.os != 'Linux'
-        run: uv run --locked pytest -q
+        run: uv run --locked --extra openai pytest -q

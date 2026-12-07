@@ -9,10 +9,15 @@ dependencies = [
     "pydantic>=2.9,<3",
     "typer>=0.12",
     "jsonschema>=4.18",
+    "anthropic>=1",
+    "pyyaml>=6",
 ]
 
 [project.optional-dependencies]
 claude-agent = ["claude-agent-sdk"]
+openai = [
+    "openai>=2",
+]
 
 [project.scripts]
 ih = "intelligence_harness.cli.main:app"
@@ -25,6 +30,7 @@ dev = [
     "datamodel-code-generator>=0.26",
     "types-jsonschema>=4.26.0.20261006",
     "pytest-cov>=7.1.0",
+    "types-pyyaml>=6.0.12.20261206",
 ]
 
 [build-system]

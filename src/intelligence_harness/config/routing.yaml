@@ -1,0 +1,16 @@
+# Routing table (docs/09 §2, ADR-027). Routing is configuration, not a role property.
+schema_version: "0.1"
+tiers:
+  fast:      {provider: anthropic, model: claude-haiku-5-5}
+  strong:    {provider: anthropic, model: claude-opus-5-5}
+  strongest: {provider: anthropic, model: claude-fable-5-2}
+policies:
+  default: {tier: strong}
+  evidence_auditor: {tier: strong, prefer_family_different_from: investigator}
+# ADR-027: an evaluation run accepts a model id only if it is a pinned snapshot. A dated id
+# (ending in -YYYYMMDD) is pinned. A dateless id is pinned only if it is listed here, with the
+# provider page that says so. Anything else, and any id containing "latest", is refused.
+pinned_snapshots:
+  anthropic:
+    source: "https://platform.claude.com/docs/en/about-claude/models/overview: 'Every Claude model ID is a pinned snapshot, including the dateless IDs used from the 4.6 generation on.' (fetched 2026-12-07)"
+    ids: [claude-fable-5-2, claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5]

@@ -1,0 +1,17 @@
+{
+  "headers": {"x-request-id": "req_testfixture0001", "content-type": "application/json"},
+  "body": {
+    "id": "resp_testfixture",
+    "object": "response",
+    "status": "completed",
+    "model": "gpt-test-2026-11-01",
+    "output": [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "FIXTURE-RESPONSE-TEXT", "annotations": []}]}],
+    "usage": {
+      "input_tokens": 1000,
+      "input_tokens_details": {"cached_tokens": 200},
+      "output_tokens": 400,
+      "output_tokens_details": {"reasoning_tokens": 100},
+      "total_tokens": 1400
+    }
+  }
+}

@@ -12,6 +12,7 @@ import sqlite3
 import sys
 import tempfile
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Literal
 
@@ -82,6 +83,39 @@ def check_providers(env: dict[str, str] | None = None) -> Check:
     return Check("providers", "ok", "credentials present for: " + ", ".join(present))
 
 
+def check_routing(project: Path) -> Check:
+    """docs/09 §2: evaluation runs are refused when routing uses an id that is not a pinned snapshot (ADR-027)."""
+    from intelligence_harness.providers.routing import RoutingError, load_routing
+
+    override = project / "config" / "routing.yaml"
+    try:
+        routing = load_routing(override if override.is_file() else None)
+    except (RoutingError, OSError, ValueError) as exc:
+        return Check("routing", "fail", f"routing table unreadable: {exc}")
+    where = str(override) if override.is_file() else "shipped default"
+    bad = routing.unpinned()
+    if bad:
+        names = ", ".join(f"{r.tier}={r.model}" for r in bad)
+        return Check("routing", "warn", f"{where}: not pinned ({names}); evaluation runs will be refused")
+    return Check("routing", "ok", f"{where}: {len(routing.tiers)} tiers, all pinned snapshots")
+
+
+def check_prices(project: Path, today: date | None = None) -> Check:
+    """docs/09 §1 rule 4: the price table is dated; re-verify it before each release."""
+    from intelligence_harness.providers.pricing import load_prices
+
+    override = project / "config" / "prices.yaml"
+    try:
+        table = load_prices(override if override.is_file() else None)
+    except (OSError, ValueError, KeyError) as exc:
+        return Check("prices", "fail", f"price table unreadable: {exc}")
+    age = ((today or date.today()) - date.fromisoformat(table.as_of)).days
+    text = f"price table as of {table.as_of} ({table.digest[:15]}...)"
+    if age > 30:
+        return Check("prices", "warn", f"{text} is {age} days old; re-verify prices")
+    return Check("prices", "ok", text)
+
+
 def run_all(project: Path, env: dict[str, str] | None = None) -> list[Check]:
     return [
         check_python(),
@@ -89,4 +123,6 @@ def run_all(project: Path, env: dict[str, str] | None = None) -> list[Check]:
         check_lockfile(project),
         check_offline(env),
         check_providers(env),
+        check_routing(project),
+        check_prices(project),
     ]

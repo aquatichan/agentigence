@@ -1,0 +1,27 @@
+# Price table (docs/09 §1 rule 4). Every settled amount records this file's digest.
+# All prices are USD per million tokens, standard (non-batch) tier, global inference.
+# Re-verify before each release; change `as_of` and `source` with every edit.
+schema_version: "0.1"
+as_of: "2026-12-07"
+source: "https://platform.claude.com/docs/en/about-claude/pricing (fetched 2026-12-07)"
+models:
+  anthropic:
+    claude-fable-5-2:
+      tiers:
+        - {max_prompt_tokens: null, input: "8", cache_write_5m: "10", cache_write_1h: "16", cache_read: "0.20", output: "40"}
+    claude-opus-5-5:
+      tiers:
+        - {max_prompt_tokens: null, input: "4", cache_write_5m: "5", cache_write_1h: "8", cache_read: "0.20", output: "20"}
+    claude-sonnet-5-5:
+      tiers:
+        - {max_prompt_tokens: null, input: "2", cache_write_5m: "2.50", cache_write_1h: "4", cache_read: "0.10", output: "10"}
+    claude-haiku-5-5:
+      # Priced by prompt length; the prompt counts input, cache-read and cache-write tokens.
+      tiers:
+        - {max_prompt_tokens: 100000, input: "0.10", cache_write_5m: "0.125", cache_write_1h: "0.20", cache_read: "0.01", output: "0.50"}
+        - {max_prompt_tokens: null, input: "0.50", cache_write_5m: "0.625", cache_write_1h: "1", cache_read: "0.05", output: "2.50"}
+  # OpenAI prices are not listed: they could not be verified from an official page on 2026-12-07.
+  # The OpenAI adapter refuses to price a model that is not in this table.
+  openai: {}
+  # Local models cost nothing to call (docs/09 §1). No entry is needed.
+  ollama: {}
