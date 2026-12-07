@@ -41,7 +41,7 @@ The external cross-family review (2026-12-06) found no FATAL point. It required 
 | Gate | What must be specified | Blocks | Status |
 |---|---|---|---|
 | G1 | Effect recovery table for every crash state, reservation reuse, UNRESOLVABLE consequences, revision fencing | H05 | Met: ADR-023 |
-| G2 | Gate → export dependency, PARTIAL rendering, scope comparison, atomic invalidation, gap-claim freshness | H06, H07b, H09, H10-slim | H06 part met: ADR-025. Invalidation (H09) and freshness (H07b) open |
+| G2 | Gate → export dependency, PARTIAL rendering, scope comparison, atomic invalidation, gap-claim freshness | H06, H07b, H09, H10-slim | H06 part met: ADR-025. Freshness met: ADR-028 (H07b). Invalidation (H09) and export classes (H10-slim) open |
 | G3 | R0–R2 predicates with conformance fixtures, reviewer evidence packet, export classes, debug logging | H06, H08, H10-slim | H06 part met: ADR-024. Reviewer packet (H08), export classes and logging (H10-slim) open |
 | G4 | Benchmark pre-registration: E1 rule, abstentions, paired clustered contrasts, E3/E5/E8 fixes | H03 freeze, H11 | E1 two-tier rule, abstentions, cap vs spend, clustering: ADR-026. Δ = 20 points, pack ≈ 210 claims (owner, 2026-12-06). E3/E5/E8 open |
 | G5 | Brief roles and bindings, H13-lite minimum dependencies, the claims each milestone licenses | H08, H13-lite | Milestone table done; roles and bindings open (H08) |

@@ -311,6 +311,8 @@ class Broker:
             reason = "grant principal is not this task"
         elif grant["audience"] != receiver.name or grant["effect"] != req.effect:
             reason = "grant does not cover this receiver or effect"
+        elif req.effect not in getattr(receiver, "effects", frozenset({req.effect})):
+            reason = f"receiver {receiver.name} does not perform effect {req.effect}"  # ADR-028 review M2
         elif grant["revoked_at"] is not None or str(grant["expires_at"]) < _iso(self.c.clock()):
             reason = "grant expired or revoked"
         elif int(grant["uses_remaining"]) <= 0:

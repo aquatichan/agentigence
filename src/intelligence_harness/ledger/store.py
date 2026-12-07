@@ -124,8 +124,11 @@ class Ledger:
 
         A second retrieval of the same work adds its lane to ``retrieved_by`` and stores nothing new. The one
         exception: when the existing record is not verified and this retrieval is, the existing record takes this
-        retrieval's bytes and proof (the work was named first and fetched later). Differing verified bytes for one
-        work keep the first bytes and are recorded in the event (ADR-028 §2).
+        retrieval's bytes, proof, identifier and edition (the work was named first and fetched later). Differing
+        verified bytes for one work keep the first bytes and are recorded in the event (ADR-028 §2). Refused:
+        a merge that would change which edition a lane gets (review M4), and a merge of an extracted text with a
+        retrieved source (review m7). A lane whose retrieval failed is not added to ``retrieved_by`` of a verified
+        source (review m8); its event still records it.
         """
         row = None
         if rec.canonical_id is not None:
@@ -144,12 +147,24 @@ class Ledger:
             )
             return rec
         old = _source_record(row)
-        lanes = tuple(dict.fromkeys([*old.retrieved_by, *rec.retrieved_by]))
+        if (old.retrieval_kind == "extraction") != (rec.retrieval_kind == "extraction"):
+            raise LedgerError(f"{rec.canonical_id} names both an extracted text and a retrieved source")
         upgrade = old.existence_check != "verified" and rec.existence_check == "verified"
+        if not upgrade:
+            for field in ("edition", "requested_edition"):
+                mine, theirs = getattr(rec, field), getattr(old, field)
+                if mine is not None and mine != theirs:
+                    raise LedgerError(
+                        f"{rec.canonical_id} is already registered with {field} {theirs!r}, not {mine!r}; register"
+                        " the other edition under its own identifier"
+                    )
+        adds = rec.existence_check == "verified" or old.existence_check != "verified"
+        lanes = tuple(dict.fromkeys([*old.retrieved_by, *(rec.retrieved_by if adds else ())]))
         if upgrade:
             conn.execute(
                 "UPDATE sources SET content_digest = ?, existence_check = ?, retrieval_kind = ?, retrieval_ref = ?,"
-                " retrieval_digest = ?, retrieved_by_json = ? WHERE source_id = ?",
+                " retrieval_digest = ?, retrieved_by_json = ?, identifier = ?, edition = ?, requested_edition = ?,"
+                " retrieved_at = ? WHERE source_id = ?",
                 (
                     rec.content_digest,
                     rec.existence_check,
@@ -157,6 +172,10 @@ class Ledger:
                     rec.retrieval_ref,
                     rec.retrieval_digest,
                     json.dumps(list(lanes)),
+                    rec.identifier,
+                    rec.edition,
+                    rec.requested_edition if rec.requested_edition is not None else old.requested_edition,
+                    utc_now(),
                     old.source_id,
                 ),
             )
@@ -176,6 +195,8 @@ class Ledger:
                 "canonical_id": rec.canonical_id,
                 "retrieved_by": list(lanes),
                 "upgraded_to_verified": upgrade,
+                "lane_added": adds,
+                "offered_existence_check": rec.existence_check,
                 "kept_first_bytes": differs,
                 "offered_content_digest": rec.content_digest,
             },
@@ -198,6 +219,7 @@ class Ledger:
         attempt["usage"] = json.loads(row["usage_json"]) if row["usage_json"] else {}
         state, content, reason = existence.from_attempt(attempt)
         fields = _source_meta(meta)
+        _check_fetch_identity(str(row["receiver"]), attempt["usage"], fields["identifier"])
         rec = SourceRecord(
             source_id=new_id("source"),
             content_digest=content or EMPTY_DIGEST,
@@ -321,7 +343,7 @@ class Ledger:
                 retrieval_kind="extraction",
                 retrieval_ref=parent.source_id,
                 retrieval_digest=text_digest,
-                canonical_id=f"{parent.canonical_id or parent.content_digest}#text@{ex_digest[7:23]}",
+                canonical_id=f"extract:{ex_digest[7:23]}:{parent.canonical_id or parent.content_digest}",
                 retrieved_by=parent.retrieved_by,
                 extractor_id=ex.EXTRACTOR_ID,
                 extractor_digest=ex_digest,
@@ -376,7 +398,7 @@ class Ledger:
         try:
             obj = request_object(request)
             results, corpus_version = parse(receiver, self.c.artifacts.read(row["response_artifact"]))
-        except ValueError as exc:
+        except Exception as exc:  # a provider body of the wrong shape must not escape as AttributeError (m1)
             raise LedgerError(f"search response cannot be parsed: {type(exc).__name__}") from None
         searched_at = str(usage.get("recorded_at") or row["updated_at"])
         query, params, key = rc.query_parts(receiver, obj)
@@ -1151,6 +1173,19 @@ def _source_meta(meta: Mapping[str, Any]) -> dict[str, Any]:
     if missing:
         raise LedgerError(f"missing source fields {sorted(missing)}")
     return dict(meta)
+
+
+def _check_fetch_identity(receiver: str, usage: Mapping[str, Any], identifier: str) -> None:
+    """Review M3: a page fetch proves which URL was retrieved, so the claimed identity must be that URL's (the one
+    requested or the one finally served). A DOI or arXiv id passes when it is the identity of either URL."""
+    if receiver != "http.fetch" or not usage.get("final_url"):
+        return
+    hops = usage.get("redirects") or []
+    urls = [str(h["from"]) for h in hops[:1] if isinstance(h, dict) and "from" in h] + [str(usage["final_url"])]
+    fetched = {_canonical(u, None) for u in urls}
+    claimed = _canonical(identifier, None)
+    if claimed is None or claimed not in fetched:
+        raise LedgerError(f"identifier {identifier!r} is not the identity of the fetched URL")
 
 
 def _canonical(identifier: str, content: str | None) -> str | None:

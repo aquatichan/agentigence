@@ -22,9 +22,12 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import re
+import socket
+import threading
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import quote, urljoin, urlsplit
 
 import httpx2
@@ -33,6 +36,8 @@ from intelligence_harness.providers import _common
 from intelligence_harness.providers._common import request_object
 from intelligence_harness.providers.base import NO_DEDUP, FirstPartyReceiver, NotSent, ReceiverDedup, Response
 from intelligence_harness.providers.pricing import PriceTable, UnpricedModel, load_prices
+
+from .identity import _doi
 
 PUBLIC_WEB = "public_web"
 MAX_BODY_BYTES = 25 * 1024 * 1024
@@ -45,20 +50,70 @@ class Refused(ValueError):
     """The request is not allowed (bad URL, private address, malformed). Nothing is sent."""
 
 
-def _check_public_url(url: str) -> str:
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+NUMERIC_LABEL = re.compile(r"^(0x[0-9a-f]*|[0-9]+)$", re.IGNORECASE)
+Resolver = Callable[[str], list[str]]
+
+
+def _system_resolve(host: str) -> list[str]:
+    try:
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError) as exc:
+        raise Refused(f"host does not resolve: {type(exc).__name__}") from None
+    return [str(info[4][0]) for info in infos]
+
+
+def _embedded_v4(ip: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
+    """The IPv4 address an IPv6 address carries (mapped, 6to4, NAT64, IPv4-compatible), if any."""
+    if ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    if ip.sixtofour is not None:
+        return ip.sixtofour
+    if ip in NAT64 or int(ip) >> 32 == 0:
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return None
+
+
+def _is_public(addr: str) -> bool:
+    ip = ipaddress.ip_address(addr.split("%")[0])
+    if isinstance(ip, ipaddress.IPv6Address):
+        v4 = _embedded_v4(ip)
+        if v4 is not None:
+            return v4.is_global
+    return ip.is_global
+
+
+def _check_public_url(url: str, resolve: Resolver = _system_resolve) -> str:
+    """Refuse anything but a public http(s) URL. Every address the host resolves to must be global.
+
+    Numeric host forms (``2130706433``, ``0x7f000001``, ``127.1``) are refused outright, and literal or resolved
+    IPv6 addresses that carry an IPv4 address are judged by it (review B1). DNS rebinding between this check and
+    the connection remains a v0.1 gap (ADR-028 §1).
+    """
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise Refused("only http(s) URLs with a host can be fetched")
+    if parts.username is not None or parts.password is not None:
+        raise Refused("URLs with user information are refused")
     host = parts.hostname.lower().rstrip(".")
-    if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".localdomain")):
         raise Refused("local host names are refused")
     try:
-        ip = ipaddress.ip_address(host)
+        literal = ipaddress.ip_address(host)
     except ValueError:
-        return url  # a name: DNS rebinding to a private address is a known v0.1 gap (ADR-028 §1)
-    if not ip.is_global:
+        literal = None
+    if literal is None and NUMERIC_LABEL.match(host.rsplit(".", 1)[-1]):  # inet_aton forms; no real TLD is numeric
+        raise Refused("numeric host forms other than a dotted quad are refused")
+    addrs = [host] if literal is not None else resolve(host)
+    if not addrs or not all(_is_public(a) for a in addrs):
         raise Refused("private, loopback, link-local and reserved addresses are refused")
     return url
+
+
+def _strip_userinfo(url: str) -> str:
+    parts = urlsplit(url)
+    netloc = parts.netloc.rpartition("@")[2]
+    return parts._replace(netloc=netloc).geturl()
 
 
 def _limit(obj: dict[str, Any], default: int, maximum: int) -> int:
@@ -66,6 +121,21 @@ def _limit(obj: dict[str, Any], default: int, maximum: int) -> int:
     if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= maximum:
         raise Refused(f"limit must be an integer in 1..{maximum}")
     return n
+
+
+def _only(obj: dict[str, Any], *shapes: frozenset[str]) -> None:
+    """The request's keys must fit one of the allowed shapes, so a receipt always states what was sent (review m5)."""
+    keys = set(obj)
+    if not any(keys <= shape for shape in shapes):
+        raise Refused(f"unsupported request fields: {sorted(keys)}")
+
+
+def _doi_path(value: Any) -> str:
+    """A DOI for a URL path: must be a DOI, with no dot segments, quoted except for ``/`` (review M1)."""
+    doi = _doi(str(value)) if isinstance(value, str) else None
+    if doi is None or any(seg in (".", "..") for seg in doi.split("/")):
+        raise Refused("doi must be a DOI (10.<registrant>/<suffix>) without dot segments")
+    return quote(doi, safe="/")
 
 
 def _query(obj: dict[str, Any]) -> str:
@@ -82,8 +152,11 @@ class HttpReceiver(FirstPartyReceiver):
     destination = PUBLIC_WEB
     dedup: ReceiverDedup = NO_DEDUP
     max_retries = 0
-    min_interval = 0.0  # seconds between this receiver's requests
+    min_interval = 0.0  # seconds between this receiver's requests, shared by every instance of the class
     fee_provider = ""
+    effects: frozenset[str] = frozenset({"public_search"})  # the broker refuses any other grant effect (review M2)
+    _pacing: ClassVar[dict[str, float]] = {}
+    _pacing_lock: ClassVar[threading.Lock] = threading.Lock()
 
     def __init__(
         self,
@@ -91,11 +164,11 @@ class HttpReceiver(FirstPartyReceiver):
         prices: PriceTable | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        resolve: Resolver = _system_resolve,
         _test_transport: httpx2.BaseTransport | None = None,
     ) -> None:
         self.prices = prices or load_prices()
-        self._sleep, self._clock = sleep, clock
-        self._last: float | None = None
+        self._sleep, self._clock, self._resolve = sleep, clock, resolve
         self._client = httpx2.Client(
             transport=_test_transport or httpx2.HTTPTransport(retries=0),
             timeout=httpx2.Timeout(60.0, connect=10.0),
@@ -118,11 +191,14 @@ class HttpReceiver(FirstPartyReceiver):
         return self.prices.fee(self.fee_provider, item)
 
     def _pace(self) -> None:
-        if self._last is not None and self.min_interval > 0:
-            wait = self.min_interval - (self._clock() - self._last)
-            if wait > 0:
-                self._sleep(wait)
-        self._last = self._clock()
+        """Keep the provider's interval across every instance of this receiver class in the process."""
+        with self._pacing_lock:
+            last = self._pacing.get(self.name)
+            if last is not None and self.min_interval > 0:
+                wait = self.min_interval - (self._clock() - last)
+                if wait > 0:
+                    self._sleep(wait)
+            self._pacing[self.name] = self._clock()
 
     def _get(self, url: str, headers: dict[str, str], body: bytes | None = None) -> httpx2.Response:
         method = "GET" if body is None else "POST"
@@ -176,12 +252,13 @@ class FetchReceiver(HttpReceiver):
 
     name = "http.fetch"
     fee_provider = "public_web"
+    effects = frozenset({"read_source"})
 
     def build(self, obj: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
         url = obj.get("url")
         if not isinstance(url, str) or set(obj) - {"url"}:
             raise Refused('request must be {"url": "<http(s) URL>"}')
-        return "fetch", _check_public_url(url), {}
+        return "fetch", _check_public_url(url, self._resolve), {}
 
     def invoke(self, effect_id: str, request: bytes) -> Response:
         try:
@@ -199,9 +276,9 @@ class FetchReceiver(HttpReceiver):
                 if len(chain) >= MAX_REDIRECTS:
                     break
                 nxt = urljoin(url, http.headers["location"])
-                chain.append({"from": url, "status": http.status_code})
+                chain.append({"from": _strip_userinfo(url), "status": http.status_code})
                 try:
-                    url = _check_public_url(nxt)
+                    url = _check_public_url(nxt, self._resolve)
                 except Refused:
                     chain.append({"refused": "redirect target is not a public http(s) URL"})
                     break
@@ -211,7 +288,7 @@ class FetchReceiver(HttpReceiver):
         usage: dict[str, Any] = {
             "price_table_digest": self.prices.digest,
             "fee_item": "fetch",
-            "final_url": url,
+            "final_url": _strip_userinfo(url),
             "redirects": chain,
             "content_type": http.headers.get("content-type"),
             "bytes": len(http.content),
@@ -235,8 +312,9 @@ class OpenAlexWorks(HttpReceiver):
         return item, url, {}
 
     def _target(self, obj: dict[str, Any]) -> tuple[str, str]:
+        _only(obj, frozenset({"doi"}), frozenset({"filter", "limit"}), frozenset({"query", "limit"}))
         if "doi" in obj:
-            return "singleton", f"{self.base}/works/doi:{quote(str(obj['doi']), safe='/.:')}"
+            return "singleton", f"{self.base}/works/doi:{_doi_path(obj['doi'])}"
         n = _limit(obj, 25, 200)
         if "filter" in obj:
             f = obj["filter"]
@@ -258,8 +336,9 @@ class CrossrefWorks(HttpReceiver):
     def build(self, obj: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
         mailto = os.environ.get("IH_CROSSREF_MAILTO")
         suffix = f"mailto={quote(mailto)}" if mailto else ""
+        _only(obj, frozenset({"doi"}), frozenset({"query", "limit"}))
         if "doi" in obj:
-            url = f"{self.base}/works/{quote(str(obj['doi']), safe='/.:')}"
+            url = f"{self.base}/works/{_doi_path(obj['doi'])}"
             return "singleton", url + (f"?{suffix}" if suffix else ""), {}
         n = _limit(obj, 20, 100)
         url = f"{self.base}/works?query={quote(_query(obj))}&rows={n}"
@@ -273,6 +352,7 @@ class ArxivQuery(HttpReceiver):
     base = "https://export.arxiv.org/api/query"
 
     def build(self, obj: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
+        _only(obj, frozenset({"id_list"}), frozenset({"query", "limit"}))
         if "id_list" in obj:
             ids = obj["id_list"]
             if not isinstance(ids, list) or not ids or not all(isinstance(i, str) and i for i in ids):
@@ -289,6 +369,7 @@ class BraveWebSearch(HttpReceiver):
     base = "https://api.search.brave.com/res/v1/web/search"
 
     def build(self, obj: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
+        _only(obj, frozenset({"query", "limit"}))
         n = _limit(obj, 10, 20)
         key = os.environ.get("BRAVE_SEARCH_API_KEY")
         if not key:
@@ -323,7 +404,8 @@ class TavilySearch(HttpReceiver):
             raise Refused("topic must be general, news or finance")
         if "time_range" in obj and obj["time_range"] not in ("day", "week", "month", "year"):
             raise Refused("time_range must be day, week, month or year")
-        if obj.get("include_raw_content", False) not in (False, "text"):
+        raw = obj.get("include_raw_content", False)
+        if not (raw is False or raw == "text"):
             raise Refused('include_raw_content must be false or "text"')
         key = os.environ.get("TAVILY_API_KEY")
         if not key:

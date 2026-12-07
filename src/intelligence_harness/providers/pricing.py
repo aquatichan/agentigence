@@ -68,7 +68,7 @@ class PriceTable:
     fees: Mapping[str, Mapping[str, Decimal]] = dataclasses.field(default_factory=dict)
 
     def fee(self, provider: str, item: str) -> int:
-        """A per-request fee in micro-dollars (ADR-028 §6). An unknown fee is an error, never zero."""
+        """A per-request fee in micro-dollars (ADR-028 §7). An unknown fee is an error, never zero."""
         try:
             return _ceil(self.fees[provider][item] * 1_000_000)
         except KeyError:

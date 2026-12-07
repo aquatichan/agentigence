@@ -18,13 +18,13 @@ Last updated: 2026-12-07.
 | G2/G3 H06 parts | Specified | [ADR-024](docs/adr/ADR-024-assurance-predicates-r0-r2.md), [ADR-025](docs/adr/ADR-025-gates-export-scope.md) | R0–R2 predicates and revocation; gate aggregation, export path, PARTIAL rendering, scope order |
 | H06 Ledger, checks, gates (R0–R2) | Done, reviewed | [report](docs/handoffs/H06-report.md), [review](docs/reviews/2026-12-06-H06-review.md) | 2 blockers + 8 majors found and fixed with regression tests; T-EV-4 waits for H08 |
 | H07 Provider adapters and routing | Done, reviewed | [report](docs/handoffs/H07-report.md), [review](docs/reviews/2026-12-07-H07-review.md), [ADR-027](docs/adr/ADR-027-provider-adapters-pricing-pins.md) | Review: 1 blocker + 7 majors, fixed with regression tests (M7 documented: pin enforcement lands with H11). Live test not run: no credentials here |
-| H07b Retrieval | Implemented, in review | [ADR-028](docs/adr/ADR-028-retrieval-identity-extraction-freshness.md) | Fetch, OpenAlex, Crossref, arXiv, Tavily (owner's choice) and Brave receivers; record/replay; canonical identity (T-DR-7); pinned extraction; receipts and gap freshness (G2). Live tests not run |
+| H07b Retrieval | Done, reviewed | [report](docs/handoffs/H07b-report.md), [review](docs/reviews/2026-12-07-H07b-review.md), [ADR-028](docs/adr/ADR-028-retrieval-identity-extraction-freshness.md) | Review: 1 blocker (fetch SSRF via numeric hosts) + 4 majors + 12 minors, fixed with regression tests. Live tests not run: no network or keys here |
 | H08, H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
 | H03 Task pack | Not started | | Needs a second human labeller |
 
 ## Last verified test run
 
-Run 2026-12-07 with H07b implemented (before its review), Python 3.13, inside `unshare -rn` (no network): 651 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions on a6b935f: [run 47745832961](https://github.com/aquatichan/agentigence/actions/runs/47745832961), all three jobs passed (Linux 3.12/3.13 offline, macOS 15 3.13), with the `openai` extra installed.
+Run 2026-12-07 after the H07b review fixes, Python 3.13, inside `unshare -rn` (no network): 702 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions: pending for the H07b review-fix commit (last green: a6b935f, [run 47745832961](https://github.com/aquatichan/agentigence/actions/runs/47745832961)).
 
 ## What changed after the external review (2026-12-06)
 
@@ -44,6 +44,6 @@ Run 2026-12-07 with H07b implemented (before its review), Python 3.13, inside `u
 
 ## Next steps
 
-1. H07b retrieval (scholarly APIs, web search, pinned extraction; G2 gap freshness first). Then H08: brief roles and bindings (G5) and the brief end to end (T-EV-4).
-2. First live provider run when credentials are available (`ant auth login`, then `IH_LIVE=1`): replace the synthetic fixtures with redacted recordings and measure tool and schema overheads (ADR-027).
+1. H08: brief roles and bindings (G5) and the brief end to end (T-EV-4). Carry the H07b open items: broker rule for side-effect-free reads, fetch total timeout, extraction outside the write lock, CLI wiring through `search_receiver`, freshness limit in policies.
+2. First live run (owner, after H07 + H07b): `ant auth login` (or `ANTHROPIC_API_KEY`), optional `TAVILY_API_KEY`, `OPENALEX_API_KEY`, `IH_CROSSREF_MAILTO`, then `IH_LIVE=1 uv run pytest tests/providers/test_live.py tests/retrieval/test_live_retrieval.py`. Then replace the synthetic fixtures with redacted recordings and measure tool and schema overheads (ADR-027).
 3. H11 must enforce the pin rule (`Routing.check_evaluation`, `row_usable`).

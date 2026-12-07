@@ -10,7 +10,7 @@ import pytest
 from intelligence_harness.providers.base import NotSent, Uncertain
 from intelligence_harness.retrieval import receivers as rv
 
-from .support import no_sleep, transport
+from .support import no_sleep, public, transport
 
 OK_JSON: dict[str, list[str]] = {"results": []}
 
@@ -41,7 +41,7 @@ def _b(obj: object) -> bytes:
 )
 def test_fetch_refuses_private_and_non_http_urls_before_send(url: str) -> None:
     t, seen = transport(_ok)
-    r = rv.FetchReceiver(_test_transport=t, sleep=no_sleep)
+    r = rv.FetchReceiver(_test_transport=t, sleep=no_sleep, resolve=public)
     with pytest.raises(NotSent):
         r.invoke("e", _b({"url": url}))
     assert seen == []
@@ -56,7 +56,9 @@ def test_fetch_follows_redirects_hop_by_hop_and_refuses_a_private_target() -> No
         return httpx2.Response(200, content=b"never")
 
     t, seen = transport(handler)
-    out = rv.FetchReceiver(_test_transport=t, sleep=no_sleep).invoke("e", _b({"url": "https://example.org/a"}))
+    out = rv.FetchReceiver(_test_transport=t, sleep=no_sleep, resolve=public).invoke(
+        "e", _b({"url": "https://example.org/a"})
+    )
     assert out.status == 302  # the refused hop is not taken; the redirect itself is the answer
     assert [str(r.url) for r in seen] == ["https://example.org/a", "https://example.org/b"]
     assert out.usage["redirects"][-1] == {"refused": "redirect target is not a public http(s) URL"}
@@ -68,13 +70,17 @@ def test_fetch_stops_after_five_redirects() -> None:
         return httpx2.Response(302, headers={"location": f"/{n + 1}"})
 
     t, seen = transport(handler)
-    out = rv.FetchReceiver(_test_transport=t, sleep=no_sleep).invoke("e", _b({"url": "https://example.org/0"}))
+    out = rv.FetchReceiver(_test_transport=t, sleep=no_sleep, resolve=public).invoke(
+        "e", _b({"url": "https://example.org/0"})
+    )
     assert out.status == 302 and len(seen) == rv.MAX_REDIRECTS + 1
 
 
 def test_fetch_records_final_url_and_content_type_and_costs_nothing() -> None:
     t, _ = transport(lambda req: httpx2.Response(200, content=b"<p>x</p>", headers={"content-type": "text/html"}))
-    out = rv.FetchReceiver(_test_transport=t, sleep=no_sleep).invoke("e", _b({"url": "https://Example.org/r"}))
+    out = rv.FetchReceiver(_test_transport=t, sleep=no_sleep, resolve=public).invoke(
+        "e", _b({"url": "https://Example.org/r"})
+    )
     assert (out.status, out.body, out.cost_usd_micros) == (200, b"<p>x</p>", 0)
     assert out.usage["final_url"] == "https://Example.org/r" and out.usage["content_type"] == "text/html"
 
@@ -82,14 +88,18 @@ def test_fetch_records_final_url_and_content_type_and_costs_nothing() -> None:
 def test_fetch_body_over_the_cap_is_a_413_with_a_flag(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rv, "MAX_BODY_BYTES", 10)
     t, _ = transport(lambda req: httpx2.Response(200, content=b"x" * 11))
-    out = rv.FetchReceiver(_test_transport=t, sleep=no_sleep).invoke("e", _b({"url": "https://example.org/big"}))
+    out = rv.FetchReceiver(_test_transport=t, sleep=no_sleep, resolve=public).invoke(
+        "e", _b({"url": "https://example.org/big"})
+    )
     assert out.status == 413 and out.usage["flags"] == ["body_exceeded_cap"] and out.body == b""
 
 
 def test_fetch_extra_fields_are_refused() -> None:
     t, seen = transport(_ok)
     with pytest.raises(NotSent):
-        rv.FetchReceiver(_test_transport=t).invoke("e", _b({"url": "https://example.org", "headers": {"a": "b"}}))
+        rv.FetchReceiver(_test_transport=t, resolve=public).invoke(
+            "e", _b({"url": "https://example.org", "headers": {"a": "b"}})
+        )
     assert seen == []
 
 
@@ -159,7 +169,7 @@ def test_fees_come_from_the_price_table() -> None:
     assert oa.price(_b({"doi": "10.1234/x"})) == 0
     assert rv.CrossrefWorks().price(_b({"query": "q"})) == 0
     assert rv.ArxivQuery().price(_b({"query": "q"})) == 0
-    assert rv.FetchReceiver().price(_b({"url": "https://example.org"})) == 0
+    assert rv.FetchReceiver(resolve=public).price(_b({"url": "https://example.org"})) == 0
 
 
 def test_tavily_price_by_depth(monkeypatch: pytest.MonkeyPatch) -> None:

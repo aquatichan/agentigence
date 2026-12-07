@@ -56,6 +56,7 @@ def validate(obj: dict[str, Any]) -> str:
 
 class OllamaAdapter(FirstPartyReceiver):
     name = "ollama.chat"
+    effects = frozenset({"model_call"})
     destination = "provider:ollama-local"
     dedup: ReceiverDedup = NO_DEDUP
     cost_free = True

@@ -23,6 +23,11 @@ MAX_RECEIPT_AGE_DAYS = 30
 EXPIRED = "receipt_expired"
 NEW_EVIDENCE = "new_evidence_unreviewed"
 UNKNOWN = "receipt_unknown"
+# Parameters a receiver sends when the request leaves them out. The query key fills them in, so two requests that
+# send the same body get the same key (review m4).
+DEFAULTS: dict[str, dict[str, Any]] = {
+    "tavily.search": {"search_depth": "basic", "topic": "general", "include_raw_content": False},
+}
 
 
 def normalize_query(text: str) -> str:
@@ -35,14 +40,18 @@ def query_parts(receiver: str, request: Mapping[str, Any]) -> tuple[str, dict[st
     The key is the receiver, the normalized query and every parameter except ``limit``: a later search that asks for
     more results of the same query is the same query, and the extra results it finds count as new evidence.
     """
-    params = {k: v for k, v in request.items() if k not in ("query", "limit")}
+    params = {**DEFAULTS.get(receiver, {}), **{k: v for k, v in request.items() if k not in ("query", "limit")}}
     q = request.get("query")
     text = normalize_query(q) if isinstance(q, str) else ""
     return text, params, digest({"receiver": receiver, "query": text, "params": params})
 
 
 def parse_time(stamp: str) -> datetime:
-    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    """An ISO 8601 time with a zone. A time without one is refused: ordering naive and aware times is meaningless."""
+    out = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    if out.tzinfo is None:
+        raise ValueError(f"time without a zone: {stamp!r}")
+    return out
 
 
 @dataclass(frozen=True)
@@ -72,6 +81,8 @@ def gap_findings(
     max_age_days: int = MAX_RECEIPT_AGE_DAYS,
 ) -> list[tuple[str, str]]:
     """Why ``claim`` is not fresh, as (reason, statement) pairs. Empty when fresh or not a gap claim."""
+    if now.tzinfo is None:
+        raise ValueError("now must carry a time zone")
     out: list[tuple[str, str]] = []
     for dep in receipt_refs(claim):
         rid = dep.ref.removeprefix(REF_PREFIX)

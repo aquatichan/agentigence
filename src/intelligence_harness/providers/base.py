@@ -43,7 +43,7 @@ class Response:
 class FirstPartyReceiver:
     """Marker for receivers this project ships. Only their ``price()`` is trusted at zero: the broker admits a
     zero reservation only for a first-party receiver whose own price for the request is zero (ADR-027 §4,
-    ADR-028 §1). A receiver cannot make itself free by declaring it."""
+    ADR-028 §1). This is a convention inside this codebase, not a security boundary: any subclass is trusted."""
 
 
 class NotSent(Exception):
@@ -58,5 +58,7 @@ class Receiver(Protocol):
     name: str  # e.g. "anthropic.messages", "mock.receiver"
     destination: str  # flow destination this receiver sends data to, e.g. "provider:anthropic"
     dedup: ReceiverDedup
+    # Optional ``effects: frozenset[str]``: the grant effects the receiver performs. Shipped receivers declare it and
+    # the broker refuses any other effect, so search output can never be fetched under ``read_source`` (ADR-028).
 
     def invoke(self, effect_id: str, request: bytes) -> Response: ...

@@ -187,6 +187,7 @@ def settle(
 
 class AnthropicMessagesAdapter(FirstPartyReceiver):
     name = "anthropic.messages"
+    effects = frozenset({"model_call"})
     destination = "provider:anthropic"
     dedup: ReceiverDedup = NO_DEDUP  # no idempotency key, no lookup of lost requests (docs/09 §1)
     cost_free = False

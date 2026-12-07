@@ -155,6 +155,7 @@ def settle(
 
 class OpenAIResponsesAdapter(FirstPartyReceiver):
     name = "openai.responses"
+    effects = frozenset({"model_call"})
     destination = "provider:openai"
     dedup: ReceiverDedup = NO_DEDUP
     cost_free = False

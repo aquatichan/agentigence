@@ -15,8 +15,10 @@ blank lines folded to one, and a single final newline.
 
 from __future__ import annotations
 
+import codecs
 import io
 import json
+import platform
 import re
 from html.parser import HTMLParser
 from importlib import resources
@@ -35,8 +37,15 @@ BLOCK = frozenset(
 SKIP = frozenset({"script", "style", "noscript", "template", "svg"})
 
 
+UNSAFE_CODECS = frozenset({"unicode-escape", "raw-unicode-escape", "punycode", "idna", "utf-7"})
+
+
 class UnsupportedMedia(ValueError):
     pass
+
+
+class ExtractionFailed(ValueError):
+    """The bytes could not be turned into text (a malformed PDF, for instance)."""
 
 
 def manifest() -> dict[str, object]:
@@ -49,7 +58,10 @@ def extractor_digest() -> str:
     """Manifest + module bytes (as for checkers) + library versions."""
     from intelligence_harness.core.canonical import digest
 
-    return digest({"package": package_digest(manifest()), "libraries": {lib: version(lib) for lib in LIBRARIES}})
+    libraries = {lib: version(lib) for lib in LIBRARIES}
+    # html.parser and the codecs are stdlib: their behaviour can change between Python patch releases (review m9).
+    libraries["python"] = platform.python_version()
+    return digest({"package": package_digest(manifest()), "libraries": libraries})
 
 
 def _charset(media_type: str) -> str | None:
@@ -58,11 +70,15 @@ def _charset(media_type: str) -> str | None:
 
 
 def _decode(data: bytes, media_type: str) -> str:
+    """Decode with the declared charset when it names a real text encoding, else UTF-8 (review: a server must not
+    choose ``unicode_escape`` or ``punycode``)."""
     cs = _charset(media_type) or "utf-8"
     try:
-        return data.decode(cs, errors="replace")
+        info = codecs.lookup(cs)
+        ok = info._is_text_encoding and info.name not in UNSAFE_CODECS
     except LookupError:
-        return data.decode("utf-8", errors="replace")
+        ok = False
+    return data.decode(cs if ok else "utf-8", errors="replace")
 
 
 class _Text(HTMLParser):
@@ -107,6 +123,15 @@ def _normalise(text: str) -> str:
 
 
 def extract(data: bytes, media_type: str) -> bytes:
+    try:
+        return _extract(data, media_type)
+    except UnsupportedMedia:
+        raise
+    except Exception as exc:  # pypdf raises many types on malformed input; none may escape as a non-ValueError
+        raise ExtractionFailed(f"{type(exc).__name__} while extracting {media_type}") from None
+
+
+def _extract(data: bytes, media_type: str) -> bytes:
     mt = media_type.split(";")[0].strip().lower()
     if mt in ("text/plain", "text/markdown", "text/x-markdown"):
         text = _decode(data, media_type)

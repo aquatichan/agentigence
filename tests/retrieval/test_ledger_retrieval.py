@@ -26,7 +26,7 @@ from intelligence_harness.retrieval.receivers import FetchReceiver, TavilySearch
 from intelligence_harness.retrieval.recording import Recording, RecordingReceiver, ReplayReceiver
 from tests.ledger.support import REVIEWER, SCOPE
 
-from .support import Brokered, Corpus, brokered, hit, no_sleep, req, transport
+from .support import Brokered, Corpus, brokered, hit, no_sleep, public, req, transport
 
 META: dict[str, Any] = {"kind": "paper", "title": "Paper", "source_family": "f", "quality": "peer_reviewed"}
 HTML = (
@@ -45,7 +45,7 @@ def _pages(pages: dict[str, tuple[bytes, str]]) -> Any:
 
 
 def _fetcher(pages: dict[str, tuple[bytes, str]]) -> FetchReceiver:
-    return FetchReceiver(_test_transport=transport(_pages(pages))[0], sleep=no_sleep)
+    return FetchReceiver(_test_transport=transport(_pages(pages))[0], sleep=no_sleep, resolve=public)
 
 
 def _fetch_env(tmp_path: Path, pages: dict[str, tuple[bytes, str]]) -> tuple[Brokered, FetchReceiver]:

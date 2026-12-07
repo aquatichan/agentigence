@@ -25,7 +25,7 @@ models:
   openai: {}
   # Local models cost nothing to call (docs/09 §1). No entry is needed.
   ollama: {}
-# Per-request fees for search and retrieval receivers (ADR-028 §6), USD per request.
+# Per-request fees for search and retrieval receivers (ADR-028 §7), USD per request.
 # Each entry names its own source and the date it was checked.
 fees:
   openalex:

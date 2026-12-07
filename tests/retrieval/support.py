@@ -34,6 +34,11 @@ def no_sleep(_s: float) -> None:
     return None
 
 
+def public(_host: str) -> list[str]:
+    """A resolver for offline tests: every name resolves to one public address."""
+    return ["93.184.216.34"]
+
+
 @dataclass
 class Corpus:
     """A web-search corpus whose results change by version. The n-th search for a query sees version n (capped)."""

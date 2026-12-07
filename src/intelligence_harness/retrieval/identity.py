@@ -12,11 +12,11 @@ collapse to one source record:
 from __future__ import annotations
 
 import re
-from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 DOI = re.compile(r"^10\.\d{4,9}/\S+$")
-ARXIV_NEW = re.compile(r"^(\d{4}\.\d{4,5})(v\d+)?$")
-ARXIV_OLD = re.compile(r"^([a-z\-]+(?:\.[A-Z]{2})?/\d{7})(v\d+)?$")
+ARXIV_NEW = re.compile(r"^(\d{2}(?:0[1-9]|1[0-2])\.\d{4,5})(v\d+)?$")  # YYMM.NNNNN: the month must be real
+ARXIV_OLD = re.compile(r"^([a-z\-]+(?:\.[a-z]{2})?/\d{7})(v\d+)?$", re.IGNORECASE)
 ARXIV_DOI = re.compile(r"^10\.48550/arxiv\.(.+)$", re.IGNORECASE)
 TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|mc_eid|mc_cid)$", re.IGNORECASE)
 
@@ -25,10 +25,14 @@ def _arxiv(raw: str) -> tuple[str, str | None] | None:
     raw = raw.strip()
     if raw.lower().endswith(".pdf"):
         raw = raw[:-4]
-    for pattern in (ARXIV_NEW, ARXIV_OLD):
-        m = pattern.match(raw)
-        if m:
-            return m.group(1), m.group(2)
+    m = ARXIV_NEW.match(raw)
+    if m:
+        return m.group(1), m.group(2)
+    m = ARXIV_OLD.match(raw)
+    if m:
+        archive, _, number = m.group(1).partition("/")
+        head, dot, sub = archive.partition(".")
+        return f"{head.lower()}{dot}{sub.upper()}/{number}", m.group(2)
     return None
 
 
@@ -42,9 +46,14 @@ def _doi(raw: str) -> str | None:
 def arxiv_version(identifier: str) -> str | None:
     """The version suffix (``v2``) of an arXiv identifier or URL, if it has one: it is the edition."""
     ident = identifier.strip()
-    for prefix in ("arxiv:", "https://arxiv.org/abs/", "https://arxiv.org/pdf/", "http://arxiv.org/abs/"):
-        if ident.lower().startswith(prefix):
-            ident = ident[len(prefix) :]
+    low = ident.lower()
+    if low.startswith("arxiv:"):
+        ident = ident[6:]
+    elif low.startswith(("http://", "https://")):
+        m = re.match(r"^https?://(?:www\.|export\.)?arxiv\.org/(?:abs|pdf)/(.+)$", ident, re.IGNORECASE)
+        if not m:
+            return None
+        ident = m.group(1)
     found = _arxiv(ident)
     return found[1] if found else None
 
@@ -58,13 +67,29 @@ def normalize_url(url: str) -> str:
         host = host[4:]
     port = parts.port
     netloc = host if port in (None, 80, 443) else f"{host}:{port}"
-    path = parts.path or "/"
+    path = _dot_segments(quote(unquote(parts.path or "/"), safe=PATH_SAFE)) or "/"
     if len(path) > 1 and path.endswith("/"):
         path = path.rstrip("/")
     query = urlencode(
         sorted((k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not TRACKING.match(k))
     )
     return urlunsplit(("https", netloc, path, query, ""))
+
+
+PATH_SAFE = "/:@!$&'()*+,;=-._~"
+
+
+def _dot_segments(path: str) -> str:
+    """RFC 3986 §5.2.4 remove_dot_segments, for absolute paths."""
+    out: list[str] = []
+    for seg in path.split("/")[1:]:
+        if seg == "..":
+            if out:
+                out.pop()
+        elif seg != ".":
+            out.append(seg)
+    trailing = path.endswith(("/.", "/..")) and out and out[-1] != ""
+    return "/" + "/".join(out) + ("/" if trailing else "")
 
 
 def canonical_id(identifier: str | None, *, content_digest: str | None = None) -> str:
