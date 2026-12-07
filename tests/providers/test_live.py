@@ -24,7 +24,11 @@ def _reserve(amount: int) -> None:
 
 @pytest.mark.live
 def test_live_anthropic_call_records_request_id_model_and_bounded_cost() -> None:
-    adapter = AnthropicMessagesAdapter()
+    with AnthropicMessagesAdapter() as adapter:
+        _live_call(adapter)
+
+
+def _live_call(adapter: AnthropicMessagesAdapter) -> None:
     request = json.dumps(
         {
             "model": "claude-haiku-5-5",

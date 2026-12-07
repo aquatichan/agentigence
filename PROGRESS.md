@@ -26,6 +26,12 @@ Last updated: 2026-12-07.
 
 Run 2026-12-07 after the H07b review fixes, Python 3.13, inside `unshare -rn` (no network): 702 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions on d8718bf: [run 47845690828](https://github.com/aquatichan/agentigence/actions/runs/47845690828), all three jobs passed (Linux 3.12/3.13 offline, macOS 15 3.13).
 
+## Live runs
+
+- 2026-12-07, owner's Mac, Python 3.13: `IH_LIVE=1` on `tests/providers/test_live.py` and `tests/retrieval/test_live_retrieval.py`.
+  - First run: the Claude Haiku 5.5 call passed. All four retrieval tests failed with DecodingError: compressed bodies were decoded twice. Fixed in a5d5426, with a regression test.
+  - Second run: all 5 passed (Claude, Crossref with replay, arXiv + OpenAlex, page fetch, Tavily basic search). An unclosed Anthropic connection raised a ResourceWarning at exit. Fixed in the next commit: adapters and receivers can be closed, and the live tests close them.
+
 ## What changed after the external review (2026-12-06)
 
 - Decision report: PROVISIONAL → accepted, cross-family reviewed (ADR-021).

@@ -364,3 +364,17 @@ def test_ollama_redirects_are_not_followed() -> None:
         "e", json.dumps({"model": "m", "stream": False, "messages": [{"role": "user", "content": "x"}]}).encode()
     )
     assert resp.status == 307 and script.count == 1
+
+
+def test_live_run_adapters_close_their_connections() -> None:
+    """Luck's live run 2026-12-07 left the Anthropic connection unclosed; adapters are now closeable."""
+    from intelligence_harness.providers.ollama import OllamaAdapter
+
+    from .support import Script, anthropic_adapter, reply
+
+    with anthropic_adapter(Script([reply("anthropic_message.json")])) as a:
+        pass
+    assert a._client.is_closed()
+    with OllamaAdapter() as o:
+        pass
+    assert o._client.is_closed

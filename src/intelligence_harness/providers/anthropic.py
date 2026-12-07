@@ -221,6 +221,16 @@ class AnthropicMessagesAdapter(FirstPartyReceiver):
         if "anthropic-beta" in headers:
             raise ValueError(f"{self.name}: beta headers are not allowed (server-side fallback changes the model)")
 
+    def close(self) -> None:
+        """Close the SDK client and its pooled connections."""
+        self._client.close()
+
+    def __enter__(self) -> Any:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
     @property
     def max_retries(self) -> int:
         return int(self._client.max_retries)

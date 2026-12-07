@@ -76,6 +76,16 @@ class OllamaAdapter(FirstPartyReceiver):
             follow_redirects=False,
         )
         self._sent = _common.harden(self._client)
+
+    def close(self) -> None:
+        """Close the HTTP client and its pooled connections."""
+        self._client.close()
+
+    def __enter__(self) -> OllamaAdapter:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
         _common.quiet_sdk_loggers()
 
     def price(self, request: bytes) -> int:

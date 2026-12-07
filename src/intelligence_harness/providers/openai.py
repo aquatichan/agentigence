@@ -182,6 +182,16 @@ class OpenAIResponsesAdapter(FirstPartyReceiver):
         if getattr(self._client, "max_retries", None) != 0:  # T-BUD-4, re-checked before every send
             raise ValueError(f"{self.name}: SDK client must have max_retries == 0, got {self._client.max_retries!r}")
 
+    def close(self) -> None:
+        """Close the SDK client and its pooled connections."""
+        self._client.close()
+
+    def __enter__(self) -> Any:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
     @property
     def max_retries(self) -> int:
         return int(self._client.max_retries)
