@@ -28,7 +28,10 @@ def _b(obj: object) -> bytes:
 def test_live_crossref_doi_and_replay(tmp_path: Path) -> None:
     rec = Recording(tmp_path)
     live = RecordingReceiver(rv.CrossrefWorks(), rec)
-    resp = live.invoke("live-cr", _b({"doi": DOI}))
+    try:
+        resp = live.invoke("live-cr", _b({"doi": DOI}))
+    finally:
+        live.close()
     assert resp.status == 200 and resp.cost_usd_micros == 0
     rows, _ = parse("crossref.works", resp.body)
     assert [r.canonical_id for r in rows] == [f"doi:{DOI}"]
@@ -38,17 +41,20 @@ def test_live_crossref_doi_and_replay(tmp_path: Path) -> None:
 
 @pytest.mark.live
 def test_live_arxiv_and_openalex_singleton() -> None:
-    feed = rv.ArxivQuery().invoke("live-ax", _b({"id_list": ["1706.03762"]}))
+    with rv.ArxivQuery() as ax:
+        feed = ax.invoke("live-ax", _b({"id_list": ["1706.03762"]}))
     assert feed.status == 200
     assert [r.canonical_id for r in parse("arxiv.query", feed.body)[0]] == ["arxiv:1706.03762"]
-    work = rv.OpenAlexWorks().invoke("live-oa", _b({"doi": DOI}))
+    with rv.OpenAlexWorks() as oa:
+        work = oa.invoke("live-oa", _b({"doi": DOI}))
     assert work.status == 200 and work.cost_usd_micros == 0
     assert parse("openalex.works", work.body)[0][0].canonical_id == f"doi:{DOI}"
 
 
 @pytest.mark.live
 def test_live_fetch_of_a_public_page() -> None:
-    out = rv.FetchReceiver().invoke("live-fetch", _b({"url": "https://example.com/"}))
+    with rv.FetchReceiver() as f:
+        out = f.invoke("live-fetch", _b({"url": "https://example.com/"}))
     assert out.status == 200 and b"Example Domain" in out.body
     assert out.usage["content_type"].startswith("text/html")
 
@@ -56,10 +62,10 @@ def test_live_fetch_of_a_public_page() -> None:
 @pytest.mark.live
 @pytest.mark.skipif(not os.environ.get("TAVILY_API_KEY"), reason="TAVILY_API_KEY not set")
 def test_live_tavily_basic_search_costs_one_credit() -> None:
-    t = rv.TavilySearch()
     request = _b({"query": "transformer architecture attention is all you need", "limit": 3})
-    assert t.price(request) == 8_000
-    out = t.invoke("live-tvly", request)
+    with rv.TavilySearch() as t:
+        assert t.price(request) == 8_000
+        out = t.invoke("live-tvly", request)
     assert out.status == 200 and out.cost_usd_micros == 8_000
     rows, _ = parse("tavily.search", out.body)
     assert 1 <= len(rows) <= 3

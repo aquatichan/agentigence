@@ -398,3 +398,23 @@ def test_receipts_keyed_by_default_filled_query_see_new_work(tmp_path: Path, mon
         depends_on=[r[0].dependency()],
     )
     assert env.ledger.refresh_gaps(env.run_id, now=rc.parse_time(r[1].searched_at)) == [claim.ref]
+
+
+# ---------------------------------------------------------------------- live run 2026-12-07: compressed bodies
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "deflate"])
+def test_live_bug_compressed_responses_are_decoded_once(encoding: str) -> None:
+    import gzip
+    import zlib
+
+    plain = json.dumps({"message": {"DOI": "10.1038/nature14539", "title": ["Deep learning"]}}).encode()
+    packed = gzip.compress(plain) if encoding == "gzip" else zlib.compress(plain)
+    headers = {"content-encoding": encoding, "content-type": "application/json"}
+    t, _ = transport(lambda _r: httpx2.Response(200, content=packed, headers=headers))
+    with rv.CrossrefWorks(_test_transport=t, sleep=no_sleep) as r:
+        out = r.invoke("e", _b({"doi": "10.1038/nature14539"}))
+    assert out.body == plain and out.usage["bytes"] == len(plain)
+    t2, _ = transport(lambda _r: httpx2.Response(200, content=packed, headers=headers))
+    with rv.FetchReceiver(_test_transport=t2, sleep=no_sleep, resolve=public) as f:
+        assert f.invoke("e", _b({"url": "https://example.org/"})).body == plain

@@ -158,6 +158,9 @@ class RecordingReceiver(FirstPartyReceiver):
     def price(self, request: bytes) -> int:
         return int(self.inner.price(request))
 
+    def close(self) -> None:
+        self.inner.close()
+
     def invoke(self, effect_id: str, request: bytes) -> Response:
         try:
             response: Response = self.inner.invoke(effect_id, request)

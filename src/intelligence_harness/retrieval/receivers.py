@@ -19,6 +19,7 @@ Requests (all JSON objects):
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import json
 import os
@@ -43,6 +44,7 @@ PUBLIC_WEB = "public_web"
 MAX_BODY_BYTES = 25 * 1024 * 1024
 MAX_REDIRECTS = 5
 MAX_QUERY_CHARS = 1_000
+DECODED_HEADERS = frozenset({"content-encoding", "content-length", "transfer-encoding"})
 USER_AGENT = "agentigence/0.1 (+https://github.com/aquatichan/agentigence)"
 
 
@@ -178,6 +180,22 @@ class HttpReceiver(FirstPartyReceiver):
         self._sent = _common.harden(self._client)
         _common.quiet_sdk_loggers()
 
+    def close(self) -> None:
+        """Close the HTTP client and its pooled connections."""
+        self._client.close()
+
+    def __enter__(self) -> HttpReceiver:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        client = getattr(self, "_client", None)
+        if client is not None:
+            with contextlib.suppress(Exception):
+                client.close()
+
     # subclasses: (fee item, url, headers) for a parsed request; a POST receiver also sets ``self.body_for``
     def build(self, obj: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
         raise NotImplementedError
@@ -210,9 +228,9 @@ class HttpReceiver(FirstPartyReceiver):
                 if size > MAX_BODY_BYTES:
                     return httpx2.Response(413, headers={"x-agentigence-truncated": "1"}, request=resp.request)
                 chunks.append(chunk)
-            return httpx2.Response(
-                resp.status_code, headers=resp.headers, content=b"".join(chunks), request=resp.request
-            )
+            # iter_bytes already undid any content-encoding; the rebuilt response must not try again (live gzip bug)
+            kept = [(k, v) for k, v in resp.headers.items() if k.lower() not in DECODED_HEADERS]
+            return httpx2.Response(resp.status_code, headers=kept, content=b"".join(chunks), request=resp.request)
 
     def invoke(self, effect_id: str, request: bytes) -> Response:
         try:
