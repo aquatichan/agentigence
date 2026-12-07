@@ -23,7 +23,7 @@ Last updated: 2026-12-07.
 
 ## Last verified test run
 
-Run 2026-12-07 after the H07 review fixes, Python 3.13, inside `unshare -rn` (no network): 572 passed, 1 skipped (the opt-in live provider test). ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions: see the H07 CI line below once it has run.
+Run 2026-12-07 after the H07 review fixes, Python 3.13, inside `unshare -rn` (no network): 572 passed, 1 skipped (the opt-in live provider test). ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions on a6b935f: [run 47745832961](https://github.com/aquatichan/agentigence/actions/runs/47745832961), all three jobs passed (Linux 3.12/3.13 offline, macOS 15 3.13), with the `openai` extra installed.
 
 ## What changed after the external review (2026-12-06)
 
