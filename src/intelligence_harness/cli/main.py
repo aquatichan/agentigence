@@ -81,5 +81,17 @@ def doctor(
         raise typer.Exit(ExitCode.VALIDATION_ERROR)
 
 
+def _register_brief_commands() -> None:
+    from . import brief_cmds
+
+    app.add_typer(brief_cmds.run_app, name="run")
+    app.add_typer(brief_cmds.obligations_app, name="obligations")
+    app.add_typer(brief_cmds.pkg_app, name="pkg")
+    app.command("brief")(brief_cmds.brief)
+
+
+_register_brief_commands()
+
+
 if __name__ == "__main__":  # pragma: no cover
     app()

@@ -1,0 +1,42 @@
+{
+ "schema_version": "0.1",
+ "package": {
+  "id": "agentigence/locator-unit-check",
+  "type": "checker",
+  "version": "0.1.0",
+  "display_name": "Locator and unit check",
+  "description": "Runs the first-party locator-match and number/unit/edition checkers for one claim.",
+  "license": "Apache-2.0",
+  "maintainers": [
+   "agentigence maintainers"
+  ]
+ },
+ "lineage": {
+  "parent": null,
+  "change_summary": "initial (H08)",
+  "changed_paths": [],
+  "inherits_results": false
+ },
+ "provides": [],
+ "execution": {
+  "kind": "deterministic_python",
+  "entry": "intelligence_harness.checks.locator",
+  "trusted_first_party": true
+ },
+ "model_requirements": {
+  "required_features": [],
+  "tested_models": []
+ },
+ "requested_grants": [],
+ "resources": {
+  "timeout_seconds": 120,
+  "max_turns": 2,
+  "max_output_bytes": 60000
+ },
+ "dependencies": [],
+ "evaluation": {
+  "conformance_fixtures": "tests/ledger/",
+  "known_failures": "KNOWN_FAILURES.md",
+  "results": []
+ }
+}

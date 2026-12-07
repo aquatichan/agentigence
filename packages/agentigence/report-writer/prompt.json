@@ -1,0 +1,15 @@
+{
+ "prompt_digest": "sha256:821e16bc5cbbedbb54057e03390a5110bd3ab36271333a4d4ce0ff2fccbab8aa",
+ "blocks": [
+  {
+   "what": "role system prompt",
+   "from": "spec/docs/roles/54-report_writer.md",
+   "digest": "sha256:58f36e05a4efa826f220b013af0c91468b9743ad54c09148e4c824184c81cd07"
+  },
+  {
+   "what": "host output format (ADR-029, not copied)",
+   "from": "packages/agentigence/report-writer/output.md",
+   "digest": "sha256:ee1b8ec3ac6ae5f865db9bfaa2fba903d74a71d1de0d79950ca3a2da4626ea12"
+  }
+ ]
+}

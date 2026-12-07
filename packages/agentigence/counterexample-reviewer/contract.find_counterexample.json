@@ -1,0 +1,105 @@
+{
+ "predicate": "find_counterexample",
+ "predicate_version": "0.1.0",
+ "meaning": "True result: each objection is a specific reason the claim could be wrong or overstated, backed by a verbatim quote from a granted source (or, for missing_evidence, a statement of what the granted sources do not cover). An objection that restates the claim, objects to style, or cites nothing locatable is not a result. An empty list asserts that no such reason was found in the granted sources.",
+ "parameters_schema": {
+  "type": "object",
+  "properties": {
+   "claim": {
+    "type": "object"
+   }
+  }
+ },
+ "result_schema": {
+  "type": "object",
+  "required": [
+   "kind"
+  ],
+  "properties": {
+   "kind": {
+    "enum": [
+     "candidate",
+     "abstain",
+     "failure"
+    ]
+   },
+   "objections": {
+    "type": "array",
+    "maxItems": 3,
+    "items": {
+     "type": "object",
+     "required": [
+      "kind",
+      "statement"
+     ],
+     "properties": {
+      "kind": {
+       "enum": [
+        "counterexample",
+        "scope_inflation",
+        "arithmetic",
+        "method",
+        "missing_evidence",
+        "other"
+       ]
+      },
+      "statement": {
+       "type": "string",
+       "minLength": 1
+      },
+      "quote": {
+       "anyOf": [
+        {
+         "type": "object",
+         "required": [
+          "source_id",
+          "quote"
+         ],
+         "properties": {
+          "source_id": {
+           "type": "string"
+          },
+          "quote": {
+           "type": "string",
+           "minLength": 8
+          }
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "search": {}
+     }
+    }
+   },
+   "reason": {
+    "type": "string"
+   }
+  },
+  "if": {
+   "properties": {
+    "kind": {
+     "const": "candidate"
+    }
+   }
+  },
+  "then": {
+   "required": [
+    "objections"
+   ]
+  }
+ },
+ "result_kinds": [
+  "candidate",
+  "abstain",
+  "failure"
+ ],
+ "determinism": "stochastic",
+ "fixtures": {
+  "meaning": "fixtures/meaning.json",
+  "min_cases": 10
+ },
+ "child_predicates": []
+}

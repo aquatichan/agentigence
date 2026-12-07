@@ -1,0 +1,42 @@
+{
+ "schema_version": "0.1",
+ "package": {
+  "id": "agentigence/anchor-check",
+  "type": "checker",
+  "version": "0.1.0",
+  "display_name": "Anchor check",
+  "description": "export.v1 on the rendered brief: every sentence anchored, verbatim, in its planned section; non-current claims listed.",
+  "license": "Apache-2.0",
+  "maintainers": [
+   "agentigence maintainers"
+  ]
+ },
+ "lineage": {
+  "parent": null,
+  "change_summary": "initial (H08)",
+  "changed_paths": [],
+  "inherits_results": false
+ },
+ "provides": [],
+ "execution": {
+  "kind": "deterministic_python",
+  "entry": "intelligence_harness.gates.export",
+  "trusted_first_party": true
+ },
+ "model_requirements": {
+  "required_features": [],
+  "tested_models": []
+ },
+ "requested_grants": [],
+ "resources": {
+  "timeout_seconds": 120,
+  "max_turns": 2,
+  "max_output_bytes": 60000
+ },
+ "dependencies": [],
+ "evaluation": {
+  "conformance_fixtures": "tests/gates/",
+  "known_failures": "KNOWN_FAILURES.md",
+  "results": []
+ }
+}

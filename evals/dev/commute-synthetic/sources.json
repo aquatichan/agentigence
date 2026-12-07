@@ -1,0 +1,4 @@
+[
+  {"key": "survey", "title": "Lakeside Commuting Survey 2024 (synthetic)", "edition": "2024", "path": "survey.txt", "media_type": "text/plain"},
+  {"key": "budget", "title": "Lakeside transport budget note (synthetic; deliberately unreachable)", "url": "https://example.invalid/lakeside-budget"}
+]

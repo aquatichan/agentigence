@@ -94,6 +94,13 @@ def _cost_free(receiver: Receiver, exposure: int | str | None) -> bool:
     return isinstance(receiver, FirstPartyReceiver) and exposure == 0
 
 
+def _free_read(receiver: Receiver, req: EffectRequest) -> bool:
+    """A first-party GET receiver that declares no side effects, for a request it prices at zero (ADR-029 §11)."""
+    if not getattr(receiver, "side_effect_free", False) or req.effect not in ("read_source", "public_search"):
+        return False
+    return _cost_free(receiver, _exposure(receiver, req.request))
+
+
 def effect_id(run_id: str, task_id: str, input_revision: int, call_seq: int, epoch: int) -> str:
     return sha256_bytes(canonical_json([run_id, task_id, input_revision, call_seq, epoch]))
 
@@ -436,6 +443,9 @@ class Broker:
             if not self.rules.commit_dispatch_before_send:
                 with self.c._txn():
                     self._transition(attempt_id, "RESERVED", "DISPATCHED", "dispatch recorded after send (ablated)")
+            if self.rules.commit_dispatch_before_send and _free_read(receiver, req):
+                # ADR-029 §11: a free GET with no side effects that failed in flight did no work worth deciding on.
+                return self._failed_free_read(task["task_id"], attempt_id, eid, exc)
             if not self._uncertain(task["task_id"], attempt_id, f"outcome unknown: {exc}"):
                 return "not_sent"
             raise EffectUncertain(str(exc)) from exc
@@ -445,6 +455,9 @@ class Broker:
         self.fault("K5")
         if response.status in RETRYABLE_STATUS:
             return self._rate_limited(attempt_id, response, grant_id)
+        if response.status >= 500 and _free_read(receiver, req):
+            # ADR-029 §11: a free GET with no side effects that answered 5xx did no work; settle it as an answer.
+            return self._settle(task["task_id"], attempt_id, eid, response)
         if response.status >= 500:
             if not self._uncertain(task["task_id"], attempt_id, f"HTTP {response.status}: work may have been done"):
                 return "not_sent"
@@ -522,6 +535,32 @@ class Broker:
             cost_usd_micros=response.cost_usd_micros,
             replayed=False,
         )
+
+    def _failed_free_read(self, task_id: str, attempt_id: str, eid: str, exc: Exception) -> EffectResult:
+        """Settle a free, side-effect-free read that got no response, at 0, with status 0 (no HTTP status was
+        received). The worker sees a failed read; nobody has to decide an ambiguous charge (ADR-029 §11)."""
+        note = f"{type(exc).__name__}: {exc}"[:300]
+        with self.c._txn() as conn:
+            digest = self.c.artifacts.put(
+                conn,
+                b"",
+                media_type="application/octet-stream",
+                produced_by_task=task_id,
+                produced_by_attempt=attempt_id,
+                flow_label=UNTRUSTED_LABEL,
+            )
+            if self._lost(attempt_id, f"a failed free read ({note})"):
+                raise Refused("stale_lease: the lease was lost while the call was in flight")
+            self._transition(
+                attempt_id,
+                "DISPATCHED",
+                "SETTLED",
+                f"free read failed with no response ({note}); settled at 0",
+                settled_usd_micros=0,
+                usage_json=json.dumps({"http_status": 0, "error": note}, sort_keys=True),
+                response_artifact=digest,
+            )
+        return EffectResult(attempt_id, eid, 0, b"", digest, 0, False)
 
     def _rate_limited(self, attempt_id: str, response: Response, grant_id: str) -> str:
         with self.c._txn():

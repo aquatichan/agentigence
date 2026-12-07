@@ -693,8 +693,12 @@ class Ledger:
         per_claim: Sequence[Mapping[str, str]] = (),
         deterministic: bool = False,
         attempt_id: str | None = None,
+        executor_attempt_id: str | None = None,
     ) -> str:
-        """A worker's review (semantic reader, counterexample search). It can never be a check record (ADR-024 §1)."""
+        """A worker's review (semantic reader, counterexample search). It can never be a check record (ADR-024 §1).
+
+        ``executor_attempt_id`` names the attempt that produced what is reviewed; its recorded model becomes the
+        executor's identity (provider-reported), as ``attempt_id`` does for the reviewer (ADR-029 §5)."""
         if deterministic:
             raise PermissionError(
                 "workers cannot write deterministic reviews; only first-party checkers can (ADR-024 §1)"
@@ -715,14 +719,14 @@ class Ledger:
                 subject_ids=tuple(subject_ids),
                 subject_digests=tuple(subject_digests),
                 attempt_id=attempt_id,
-                independence=self._attested_independence(run_id, independence, attempt_id),
+                independence=self._attested_independence(run_id, independence, attempt_id, executor_attempt_id),
                 per_claim=tuple(dict(p) for p in per_claim),
             ),
             actor="worker",
         )
 
     def _attested_independence(
-        self, run_id: str, declared: Mapping[str, Any], attempt_id: str | None
+        self, run_id: str, declared: Mapping[str, Any], attempt_id: str | None, executor_attempt_id: str | None = None
     ) -> dict[str, Any]:
         """Review M8: identity and catch rate never come from the caller.
 
@@ -732,27 +736,33 @@ class Ledger:
         no review is labelled "independent" in v0.1 (I9).
         """
         out = dict(declared)
-        reviewer: dict[str, Any] = {"requested": "unknown", "returned": None, "provider_family": None}
-        reviewer["identity_source"] = "caller-declared"
-        if attempt_id is not None:
-            row = self.conn.execute(
-                "SELECT a.state, a.model_json, t.run_id FROM attempts a JOIN tasks t ON t.task_id = a.task_id"
-                " WHERE a.attempt_id = ?",
-                (attempt_id,),
-            ).fetchone()
-            if row is None or row["run_id"] != run_id or row["state"] != "SETTLED":
-                raise LedgerError(f"attempt {attempt_id} is not a SETTLED attempt of run {run_id}")
-            model = json.loads(row["model_json"]) if row["model_json"] else {}
-            if model.get("returned"):
-                reviewer = {
-                    "requested": str(model.get("requested") or model["returned"]),
-                    "returned": str(model["returned"]),
-                    "provider_family": model.get("provider_family"),
-                    "identity_source": "provider-reported",
-                }
-        executor = dict(declared.get("executor") or {"requested": "unknown", "returned": None, "provider_family": None})
-        executor["identity_source"] = "caller-declared"
+        reviewer = self._attested_identity(run_id, attempt_id, None)
+        executor = self._attested_identity(run_id, executor_attempt_id, declared.get("executor"))
         out.update(reviewer=reviewer, executor=executor, measured_catch_rate=None)
+        return out
+
+    def _attested_identity(self, run_id: str, attempt_id: str | None, declared: Any) -> dict[str, Any]:
+        """Provider-reported identity from a SETTLED attempt of this run; otherwise caller-declared."""
+        base = dict(declared) if isinstance(declared, Mapping) else {}
+        out: dict[str, Any] = {"requested": "unknown", "returned": None, "provider_family": None, **base}
+        out["identity_source"] = "caller-declared"
+        if attempt_id is None:
+            return out
+        row = self.conn.execute(
+            "SELECT a.state, a.model_json, t.run_id FROM attempts a JOIN tasks t ON t.task_id = a.task_id"
+            " WHERE a.attempt_id = ?",
+            (attempt_id,),
+        ).fetchone()
+        if row is None or row["run_id"] != run_id or row["state"] != "SETTLED":
+            raise LedgerError(f"attempt {attempt_id} is not a SETTLED attempt of run {run_id}")
+        model = json.loads(row["model_json"]) if row["model_json"] else {}
+        if model.get("returned"):
+            return {
+                "requested": str(model.get("requested") or model["returned"]),
+                "returned": str(model["returned"]),
+                "provider_family": model.get("provider_family"),
+                "identity_source": "provider-reported",
+            }
         return out
 
     def _insert_review(self, run_id: str, r: ReviewRecord, *, actor: str) -> str:

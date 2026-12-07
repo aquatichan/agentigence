@@ -14,10 +14,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from intelligence_harness.core import schemas
 from intelligence_harness.core.canonical import sha256_bytes
+
+if TYPE_CHECKING:
+    from intelligence_harness.catalogue import Catalogue
 
 HARD_CONCURRENCY_CAP = 8
 DEFAULT_CONCURRENCY = 3
@@ -85,8 +88,13 @@ def _lock_index(lock: dict[str, Any]) -> dict[tuple[str, str], str]:
     return {(p["id"], p["version"]): p["digest"] for p in lock["packages"]}
 
 
-def compile_workflow(workflow_bytes: bytes, lock_bytes: bytes) -> CompiledGraph:
-    """Validate and compile. Raises CompileError with every problem found, not just the first."""
+def compile_workflow(workflow_bytes: bytes, lock_bytes: bytes, catalogue: Catalogue | None = None) -> CompiledGraph:
+    """Validate and compile. Raises CompileError with every problem found, not just the first.
+
+    With a ``catalogue`` (new runs), every package a node names is also loaded: its manifest must be valid, its
+    bytes must match the lockfile pin, and its requested grants must lie within the node's role contract
+    (T-PKG-1/3/4, ADR-029 §2). Reloading a stored run compiles without one: its digests were verified at creation.
+    """
     try:
         wf = json.loads(workflow_bytes)
         lock = json.loads(lock_bytes)
@@ -98,6 +106,8 @@ def compile_workflow(workflow_bytes: bytes, lock_bytes: bytes) -> CompiledGraph:
         raise CompileError("; ".join(problems))
 
     pinned = _lock_index(lock)
+    if catalogue is not None and sha256_bytes(catalogue.lock_bytes) != sha256_bytes(lock_bytes):
+        problems.append("the catalogue was opened with a different lockfile")
     wf_digest = sha256_bytes(workflow_bytes)
     wf_key = (wf["workflow_id"], wf["version"])
     if wf_key not in pinned:
@@ -136,6 +146,8 @@ def compile_workflow(workflow_bytes: bytes, lock_bytes: bytes) -> CompiledGraph:
                     problems.append(f"node {nid}: package {key[0]}@{key[1]} is not in the lockfile")
                 elif pinned[key] != pkg["digest"]:
                     problems.append(f"node {nid}: package {key[0]}@{key[1]} digest differs from the lockfile")
+                elif catalogue is not None:
+                    problems += _catalogue_problems(catalogue, nid, raw, key)
         if raw["kind"] == "obligation" and not raw.get("predicate"):
             problems.append(f"obligation node {nid} has no predicate")
         human_anc: set[str] = set()
@@ -206,6 +218,17 @@ def compile_workflow(workflow_bytes: bytes, lock_bytes: bytes) -> CompiledGraph:
         gates=tuple(wf["gates"]),
         raw=wf,
     )
+
+
+def _catalogue_problems(catalogue: Catalogue, nid: str, raw: dict[str, Any], key: tuple[str, str]) -> list[str]:
+    from intelligence_harness.catalogue import PackageError, role_grant_problems
+
+    try:
+        package = catalogue.load(*key)
+    except PackageError as exc:
+        return [f"node {nid}: {p}" for p in exc.problems]
+    role = raw.get("role_id")
+    return [f"node {nid}: {p}" for p in role_grant_problems(package, role)] if role else []
 
 
 def lock_for(workflow_bytes: bytes, *, generated_at: str = "2026-01-01T00:00:00Z") -> bytes:

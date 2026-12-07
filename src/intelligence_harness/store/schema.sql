@@ -184,3 +184,11 @@ CREATE TABLE search_dispositions (run_id TEXT NOT NULL REFERENCES runs, canonica
   actor TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (run_id, canonical_id));
 CREATE TRIGGER search_dispositions_no_delete BEFORE DELETE ON search_dispositions
   BEGIN SELECT RAISE(ABORT,'dispositions are never deleted'); END;
+-- v5 (H08, ADR-029): each claim the intake analyst extracted, and the obligation the human reviews for it.
+CREATE TABLE obligation_claims (obligation_id TEXT PRIMARY KEY REFERENCES obligations,
+  run_id TEXT NOT NULL REFERENCES runs, claim_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+  UNIQUE (run_id, claim_id));
+CREATE TRIGGER obligation_claims_no_update BEFORE UPDATE ON obligation_claims
+  BEGIN SELECT RAISE(ABORT,'obligation-claim links are immutable'); END;
+CREATE TRIGGER obligation_claims_no_delete BEFORE DELETE ON obligation_claims
+  BEGIN SELECT RAISE(ABORT,'obligation-claim links are immutable'); END;

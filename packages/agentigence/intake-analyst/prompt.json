@@ -1,0 +1,20 @@
+{
+ "prompt_digest": "sha256:d0533cca253c349224fe3c70b6acacf6d12e5cbb95d64e8689d8cf303f344a1a",
+ "blocks": [
+  {
+   "what": "role system prompt",
+   "from": "spec/docs/roles/02-intake_analyst.md",
+   "digest": "sha256:abf79e1af8afa5aeb0ace567c939bd83270049a789602422e78b8905702e9019"
+  },
+  {
+   "what": "workflow block",
+   "from": "spec/docs/06-orchestration-prompts.md ## 3. Intake prompt",
+   "digest": "sha256:1c22bafbb990108b93942e486f03d3c4dee83b67549dd0bc20959f266f1c6b72"
+  },
+  {
+   "what": "host output format (ADR-029, not copied)",
+   "from": "packages/agentigence/intake-analyst/output.md",
+   "digest": "sha256:c0871a9ed3ce4738d0667589f87434286d1e4cdff1329371a846f312b11b3d10"
+  }
+ ]
+}

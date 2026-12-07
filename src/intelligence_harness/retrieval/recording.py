@@ -154,6 +154,7 @@ class RecordingReceiver(FirstPartyReceiver):
         self.destination: str = inner.destination
         self.dedup: ReceiverDedup = inner.dedup
         self.effects: frozenset[str] = inner.effects
+        self.side_effect_free: bool = bool(getattr(inner, "side_effect_free", False))
 
     def price(self, request: bytes) -> int:
         return int(self.inner.price(request))
@@ -185,6 +186,7 @@ class ReplayReceiver(FirstPartyReceiver):
     """Serves recorded responses for one receiver name. Costs nothing and never sends."""
 
     dedup: ReceiverDedup = NO_DEDUP
+    side_effect_free = True  # it never sends
 
     def __init__(
         self, recording: Recording, name: str, destination: str, effects: frozenset[str] | None = None

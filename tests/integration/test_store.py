@@ -204,11 +204,11 @@ def test_pragmas_and_version(tmp_path: Path) -> None:
         assert w.conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         assert w.conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         assert w.conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
-        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 4
+        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 5
         tables = {r[0] for r in w.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {"runs", "events", "tasks", "attempts", "claims", "deps", "approvals", "capability_gaps"} <= tables
     with open_writer(db) as w:  # reopen existing db: schema not re-applied
-        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 4
+        assert w.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 5
     raw = sqlite3.connect(db)
     raw.execute("PRAGMA user_version=99")
     raw.close()

@@ -1,0 +1,20 @@
+{
+ "prompt_digest": "sha256:476efe715ca54567dfd3abb2377f0e7112b52f5c5df878c92d5bc9717ba3ac1f",
+ "blocks": [
+  {
+   "what": "role system prompt",
+   "from": "spec/docs/roles/39-counterexample_reviewer.md",
+   "digest": "sha256:4f3d8e69abcbf52547c0a506afd048af579169d365a2dc4e79de1e6404970ab7"
+  },
+  {
+   "what": "workflow block",
+   "from": "spec/docs/08-verification-prompts.md ## 3. Counterexample prompt",
+   "digest": "sha256:7157aeda8f4c806a36b44baf1ff3b0f99a1664bf1040fc96b841a4aa8b572f31"
+  },
+  {
+   "what": "host output format (ADR-029, not copied)",
+   "from": "packages/agentigence/counterexample-reviewer/output.md",
+   "digest": "sha256:765da0453167b7424ede5f887a9e2c090c4bc7b41f0b4136ef8c25c85ff7d2c1"
+  }
+ ]
+}

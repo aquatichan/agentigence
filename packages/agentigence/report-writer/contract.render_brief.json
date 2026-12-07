@@ -1,0 +1,32 @@
+{
+ "predicate": "render_brief",
+ "predicate_version": "0.1.0",
+ "meaning": "True result: a brief-document.v1 in which every claim of the ledger snapshot appears exactly once, verbatim and anchored to its current revision, in the section export.plan gives it; the header and legend come from the fixed templates; 'Not checked' and unresolved objections are listed whenever they exist.",
+ "parameters_schema": {
+  "type": "object"
+ },
+ "result_schema": {
+  "type": "object",
+  "required": [
+   "kind"
+  ],
+  "properties": {
+   "kind": {
+    "enum": [
+     "candidate",
+     "failure"
+    ]
+   }
+  }
+ },
+ "result_kinds": [
+  "candidate",
+  "failure"
+ ],
+ "determinism": "deterministic",
+ "fixtures": {
+  "meaning": "tests/brief/",
+  "min_cases": 10
+ },
+ "child_predicates": []
+}

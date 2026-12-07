@@ -1,0 +1,5 @@
+OUTPUT FORMAT (host, ADR-029):
+Do not give byte offsets. Quote the decisive passage instead: copy one to three sentences exactly as they appear in the source text, without the <<data>> markers. The host finds your quote in the pinned bytes and builds the locator. A quote it cannot find is discarded.
+Return one JSON object: {"kind": "candidate" | "contrary_evidence" | "missing_input" | "abstain", "quotes": [{"source_id": "<a source_id from authorized_sources>", "quote": "<verbatim>"}], "evidence_scope": {"level": ..., "subject": ..., "time_window": ... or null, "population": ... or null}, "scope_note": "..." or null, "reason": "<= 60 words"}.
+candidate: a passage states the claim for its scope. contrary_evidence: a passage contradicts it (different number, unit, edition, date or direction). missing_input: the authorized sources do not address the claim. abstain: you are unsure.
+evidence_scope is the scope the passage itself states; leave a field null rather than guessing. The host compares subject and population as plain strings: copy the claim's wording when the passage is about the same subject or population, and use other wording only when it really differs.

@@ -1,0 +1,47 @@
+{
+ "schema_version": "0.1",
+ "package": {
+  "id": "agentigence/source-check",
+  "type": "checker",
+  "version": "0.1.0",
+  "display_name": "Source check",
+  "description": "Snapshots each listed source: ingests local files, fetches URLs through the broker, registers existence from the attempt record only, extracts text with the pinned extractor.",
+  "license": "Apache-2.0",
+  "maintainers": [
+   "agentigence maintainers"
+  ]
+ },
+ "lineage": {
+  "parent": null,
+  "change_summary": "initial (H08)",
+  "changed_paths": [],
+  "inherits_results": false
+ },
+ "provides": [],
+ "execution": {
+  "kind": "deterministic_python",
+  "entry": "intelligence_harness.brief.binder",
+  "trusted_first_party": true
+ },
+ "model_requirements": {
+  "required_features": [],
+  "tested_models": []
+ },
+ "requested_grants": [
+  {
+   "effect": "read_source",
+   "audience": "http.fetch"
+  }
+ ],
+ "resources": {
+  "timeout_seconds": 120,
+  "max_turns": 2,
+  "max_output_bytes": 60000
+ },
+ "dependencies": [],
+ "evaluation": {
+  "conformance_fixtures": "tests/e2e/",
+  "known_failures": "KNOWN_FAILURES.md",
+  "results": []
+ }
+}

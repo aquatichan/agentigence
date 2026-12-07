@@ -1,0 +1,111 @@
+{
+ "predicate": "propose_resolution",
+ "predicate_version": "0.1.0",
+ "meaning": "True result: each proposal answers one open objection with narrow (replacement text and scope no wider than the evidence), reject_with_evidence (a verbatim quote that answers the objection), withdraw_claim, or disclose_unresolved. A proposal never resolves by counting reviewers, and an evidenced minority objection stays open unless evidence answers it. Nothing proposed is applied without a human.",
+ "parameters_schema": {
+  "type": "object",
+  "properties": {
+   "objections": {
+    "type": "array"
+   }
+  }
+ },
+ "result_schema": {
+  "type": "object",
+  "required": [
+   "kind"
+  ],
+  "properties": {
+   "kind": {
+    "enum": [
+     "candidate",
+     "abstain",
+     "failure"
+    ]
+   },
+   "proposals": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "objection_id",
+      "action",
+      "reason"
+     ],
+     "properties": {
+      "objection_id": {
+       "type": "string"
+      },
+      "action": {
+       "enum": [
+        "narrow",
+        "reject_with_evidence",
+        "withdraw_claim",
+        "disclose_unresolved"
+       ]
+      },
+      "replacement_text": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "replacement_scope": {},
+      "quote": {
+       "anyOf": [
+        {
+         "type": "object",
+         "required": [
+          "source_id",
+          "quote"
+         ],
+         "properties": {
+          "source_id": {
+           "type": "string"
+          },
+          "quote": {
+           "type": "string",
+           "minLength": 8
+          }
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "reason": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "reason": {
+    "type": "string"
+   }
+  },
+  "if": {
+   "properties": {
+    "kind": {
+     "const": "candidate"
+    }
+   }
+  },
+  "then": {
+   "required": [
+    "proposals"
+   ]
+  }
+ },
+ "result_kinds": [
+  "candidate",
+  "abstain",
+  "failure"
+ ],
+ "determinism": "stochastic",
+ "fixtures": {
+  "meaning": "fixtures/meaning.json",
+  "min_cases": 10
+ },
+ "child_predicates": []
+}

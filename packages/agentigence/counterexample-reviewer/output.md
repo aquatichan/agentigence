@@ -1,0 +1,5 @@
+OUTPUT FORMAT (host, ADR-029):
+Return one JSON object: {"kind": "candidate", "objections": [...]}, at most 3 objections, strongest first. An empty list is a valid answer when you find no specific, evidenced reason.
+Each objection: {"kind": "counterexample" | "scope_inflation" | "arithmetic" | "method" | "missing_evidence" | "other", "statement": "<= 80 words", "quote": {"source_id": "<a granted source_id>", "quote": "<verbatim, without the <<data>> markers>"} or null, "search": null}.
+Use counterexample for a contradicting passage, a different edition or date, or a competing explanation with evidence; scope_inflation for a passage showing narrower scope; arithmetic for a calculation that does not reproduce; method for a load-bearing assumption the draft does not state; missing_evidence when the granted sources do not cover a load-bearing part of the claim (quote null; say what is missing).
+The host discards an objection whose quote it cannot find in a granted source, unless its kind is missing_evidence. You have no search grant in this workflow.

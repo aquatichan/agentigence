@@ -1,0 +1,44 @@
+{
+ "schema_version": "0.1",
+ "package": {
+  "id": "agentigence/report-writer",
+  "type": "role",
+  "version": "0.1.0",
+  "display_name": "Report writer",
+  "description": "Renders the brief from the ledger. Deterministic in v0.1 (ADR-029 §7); the role prompt is kept for v0.2.",
+  "license": "Apache-2.0",
+  "maintainers": [
+   "agentigence maintainers"
+  ]
+ },
+ "lineage": {
+  "parent": null,
+  "change_summary": "initial (H08)",
+  "changed_paths": [],
+  "inherits_results": false
+ },
+ "provides": [
+  "contract.render_brief.json"
+ ],
+ "execution": {
+  "kind": "deterministic_python",
+  "entry": "intelligence_harness.brief.render",
+  "trusted_first_party": true
+ },
+ "model_requirements": {
+  "required_features": [],
+  "tested_models": []
+ },
+ "requested_grants": [],
+ "resources": {
+  "timeout_seconds": 120,
+  "max_turns": 2,
+  "max_output_bytes": 60000
+ },
+ "dependencies": [],
+ "evaluation": {
+  "conformance_fixtures": "tests/brief/",
+  "known_failures": "KNOWN_FAILURES.md",
+  "results": []
+ }
+}

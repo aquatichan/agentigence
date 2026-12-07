@@ -157,6 +157,10 @@ class HttpReceiver(FirstPartyReceiver):
     min_interval = 0.0  # seconds between this receiver's requests, shared by every instance of the class
     fee_provider = ""
     effects: frozenset[str] = frozenset({"public_search"})  # the broker refuses any other grant effect (review M2)
+    # A GET with no side effects: a 5xx from it, when it is free, is a definite answer (ADR-029 §11).
+    side_effect_free = False
+    deadline_seconds = 60.0  # total wall time per invoke, across redirects and the body read (ADR-029 §11)
+    _deadline: float | None = None
     _pacing: ClassVar[dict[str, float]] = {}
     _pacing_lock: ClassVar[threading.Lock] = threading.Lock()
 
@@ -218,12 +222,21 @@ class HttpReceiver(FirstPartyReceiver):
                     self._sleep(wait)
             self._pacing[self.name] = self._clock()
 
+    def _start_deadline(self) -> None:
+        self._deadline = self._clock() + self.deadline_seconds
+
+    def _check_deadline(self) -> None:
+        if self._deadline is not None and self._clock() > self._deadline:
+            raise httpx2.ReadTimeout(f"{self.name}: total deadline of {self.deadline_seconds:.0f}s passed")
+
     def _get(self, url: str, headers: dict[str, str], body: bytes | None = None) -> httpx2.Response:
         method = "GET" if body is None else "POST"
+        self._check_deadline()
         with self._client.stream(method, url, headers=headers, content=body) as resp:
             chunks: list[bytes] = []
             size = 0
             for chunk in resp.iter_bytes():
+                self._check_deadline()
                 size += len(chunk)
                 if size > MAX_BODY_BYTES:
                     return httpx2.Response(413, headers={"x-agentigence-truncated": "1"}, request=resp.request)
@@ -243,6 +256,7 @@ class HttpReceiver(FirstPartyReceiver):
         _common.quiet_sdk_loggers()
         self._pace()
         self._sent.hops = 0
+        self._start_deadline()
         try:
             http = self._get(url, headers, body)
         except Exception as exc:
@@ -271,6 +285,7 @@ class FetchReceiver(HttpReceiver):
     name = "http.fetch"
     fee_provider = "public_web"
     effects = frozenset({"read_source"})
+    side_effect_free = True
 
     def build(self, obj: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
         url = obj.get("url")
@@ -287,6 +302,7 @@ class FetchReceiver(HttpReceiver):
         _common.quiet_sdk_loggers()
         self._pace()
         self._sent.hops = 0
+        self._start_deadline()
         chain: list[dict[str, Any]] = []
         try:
             http = self._get(url, {})
@@ -344,6 +360,7 @@ class OpenAlexWorks(HttpReceiver):
 
 class CrossrefWorks(HttpReceiver):
     name = "crossref.works"
+    side_effect_free = True
     fee_provider = "crossref"
     base = "https://api.crossref.org"
 
@@ -365,6 +382,7 @@ class CrossrefWorks(HttpReceiver):
 
 class ArxivQuery(HttpReceiver):
     name = "arxiv.query"
+    side_effect_free = True
     fee_provider = "arxiv"
     min_interval = 3.0  # arXiv API terms: one request every three seconds
     base = "https://export.arxiv.org/api/query"

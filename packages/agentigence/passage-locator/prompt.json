@@ -1,0 +1,15 @@
+{
+ "prompt_digest": "sha256:b8fd0239043ff02f922c1057a0b5af8cfaa5e9b84b85a0e4e6093350eb3d7f92",
+ "blocks": [
+  {
+   "what": "role system prompt",
+   "from": "spec/docs/roles/14-investigator.md",
+   "digest": "sha256:5822db1091d7cf8f290e38aa4954f061788bb878586565c28917f2570684aaf1"
+  },
+  {
+   "what": "host output format (ADR-029, not copied)",
+   "from": "packages/agentigence/passage-locator/output.md",
+   "digest": "sha256:41237dd7650a0b7f6a0d4649295e4ceedc9f273bf629d406c94487ddd97e1419"
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "prompt_digest": "sha256:8cf780610a80591e555d00f1679b6b8551166489a8d89863af9a3752e328599b",
+ "blocks": [
+  {
+   "what": "role system prompt",
+   "from": "spec/docs/roles/48-evidence_auditor.md",
+   "digest": "sha256:97cadba56e7e900c2e3f550091174453ca63002c924cf78496996c3d7df11b0a"
+  },
+  {
+   "what": "workflow block",
+   "from": "spec/docs/08-verification-prompts.md ## 2. Semantic support prompt",
+   "digest": "sha256:95698ad8cb1af093c7de79f6cfe1ebe4c7c15bc808e08342b4419f308dbffbe9"
+  },
+  {
+   "what": "host output format (ADR-029, not copied)",
+   "from": "packages/agentigence/support-reader/output.md",
+   "digest": "sha256:b6118610bd8e4bfbfe509f83329c0ae2a745d79d8914f51ab03ae3053396ffb1"
+  }
+ ]
+}

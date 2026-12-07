@@ -6,6 +6,7 @@ tiers:
   strongest: {provider: anthropic, model: claude-fable-5-2}
 policies:
   default: {tier: strong}
+  adjudicator: {tier: strongest}
   evidence_auditor: {tier: strong, prefer_family_different_from: investigator}
 # ADR-027: an evaluation run accepts a model id only if it is a pinned snapshot. A dated id
 # (ending in -YYYYMMDD) is pinned. A dateless id is pinned only if it is listed here, with the

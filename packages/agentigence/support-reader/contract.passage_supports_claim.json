@@ -1,0 +1,87 @@
+{
+ "predicate": "passage_supports_claim",
+ "predicate_version": "0.1.0",
+ "meaning": "Checker side of passage_supports_claim. True result (supported): the passage, read in its context and source version, states the claim's proposition for the claimed scope; paraphrase is fine, inference across a missing step is not. A different quantity, unit, edition, population or time window is not support; a passage covering a subset is partially_supported with scope_relation evidence_narrower. A deterministic mismatch forbids supported.",
+ "parameters_schema": {
+  "type": "object",
+  "required": [
+   "claim_text",
+   "claimed_scope",
+   "source_ids"
+  ],
+  "properties": {
+   "claim_text": {
+    "type": "string"
+   },
+   "claimed_scope": {
+    "type": "object"
+   },
+   "source_ids": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "result_schema": {
+  "type": "object",
+  "required": [
+   "kind"
+  ],
+  "properties": {
+   "kind": {
+    "enum": [
+     "candidate",
+     "abstain",
+     "failure"
+    ]
+   },
+   "support_status": {
+    "enum": [
+     "supported",
+     "partially_supported",
+     "contradicted",
+     "unsupported"
+    ]
+   },
+   "scope_relation": {
+    "enum": [
+     "same",
+     "evidence_narrower",
+     "evidence_wider",
+     "different"
+    ]
+   },
+   "reason": {
+    "type": "string"
+   },
+   "decisive_locator": {}
+  },
+  "if": {
+   "properties": {
+    "kind": {
+     "const": "candidate"
+    }
+   }
+  },
+  "then": {
+   "required": [
+    "support_status",
+    "scope_relation",
+    "reason"
+   ]
+  }
+ },
+ "result_kinds": [
+  "candidate",
+  "abstain",
+  "failure"
+ ],
+ "determinism": "stochastic",
+ "fixtures": {
+  "meaning": "fixtures/meaning.json",
+  "min_cases": 10
+ },
+ "child_predicates": []
+}

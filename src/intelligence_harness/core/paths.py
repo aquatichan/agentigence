@@ -33,3 +33,24 @@ def spec_dir() -> Path:
 
 def schema_dir() -> Path:
     return spec_dir() / "schemas"
+
+
+def catalogue_dir() -> Path:
+    """First-party packages and the lockfile: ``_catalogue`` in a wheel, ``<repo>/packages`` in a checkout."""
+    env = os.environ.get("IH_CATALOGUE_DIR")
+    if env:
+        return Path(env)
+    bundled = _PACKAGE_ROOT / "_catalogue"
+    if (bundled / "agentigence").is_dir():
+        return bundled
+    repo = spec_dir().parent
+    if (repo / "packages" / "agentigence").is_dir():
+        return repo / "packages"
+    raise FileNotFoundError("package catalogue not found; set IH_CATALOGUE_DIR")
+
+
+def lockfile_path() -> Path:
+    """``ih.lock.json``: next to the catalogue in a wheel, at the repository root in a checkout."""
+    cat = catalogue_dir()
+    inside = cat / "ih.lock.json"
+    return inside if inside.is_file() or cat.name == "_catalogue" else cat.parent / "ih.lock.json"

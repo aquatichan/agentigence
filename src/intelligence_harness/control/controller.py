@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from pydantic import ValidationError
 
@@ -51,7 +51,25 @@ UNTRUSTED_LABEL: dict[str, Any] = {
     "tainted_by_untrusted": True,
 }
 
+if TYPE_CHECKING:
+    from intelligence_harness.catalogue import Catalogue
+
 GateEvaluator = Callable[[str, CompiledGraph], Literal["pass", "unresolved", "fail"]]
+
+
+class ResultBinder(Protocol):
+    """Turns committed results into domain records (the brief's ledger binder, ADR-029 §4).
+
+    ``check`` runs before anything is committed and may not write. ``apply`` runs inside the commit transaction,
+    after the result row and the queued proposals, so a result and its domain records commit together or not at
+    all. A stale or rejected result never reaches either.
+    """
+
+    def check(self, task: Any, node: CompiledNode, result: ResultEnvelope) -> list[str]: ...
+
+    def apply(
+        self, task: Any, node: CompiledNode, result: ResultEnvelope, artifact: str, proposed: list[str]
+    ) -> None: ...
 
 
 class ControllerError(RuntimeError):
@@ -99,6 +117,8 @@ class Controller:
         gate_evaluator: GateEvaluator | None = None,
         clock: Callable[[], datetime] = _now,
         grant_templates: Callable[[CompiledNode], list[dict[str, Any]]] | None = None,
+        catalogue: Catalogue | None = None,
+        result_binder: ResultBinder | None = None,
     ) -> None:
         if not 1 <= concurrency <= HARD_CONCURRENCY_CAP:
             raise ValueError(f"concurrency must be between 1 and {HARD_CONCURRENCY_CAP}")
@@ -111,6 +131,8 @@ class Controller:
         self.clock = clock
         # Which grants a task of a node gets when leased (docs/12 §3 templates). H08 binds roles to templates.
         self.grant_templates = grant_templates
+        self.catalogue = catalogue  # new runs load and verify every package (ADR-029 §2)
+        self.result_binder = result_binder
         self._graphs: dict[str, CompiledGraph] = {}
 
     # ------------------------------------------------------------------ lifecycle
@@ -214,7 +236,7 @@ class Controller:
         ``input_destinations`` says where each input's data may be sent (docs/12 flow labels). The default is
         ``["local"]``: nothing leaves the machine unless the user says so. Until taint propagation exists
         (T-FLOW-2/3, H13), the broker applies the intersection over all inputs to every task of the run."""
-        graph = compile_workflow(workflow_bytes, lock_bytes)
+        graph = compile_workflow(workflow_bytes, lock_bytes, self.catalogue)
         destinations = {n: sorted(set((input_destinations or {}).get(n, ["local"])) | {"local"}) for n in inputs}
         missing = sorted(graph.required_inputs - set(inputs))
         unknown = sorted(set(inputs) - graph.required_inputs - graph.optional_inputs)
@@ -596,6 +618,13 @@ class Controller:
         tasks = self.tasks(run_id)
         if any(t["state"] not in states.TASK_TERMINAL for t in tasks):
             return False
+        if self.pending_obligations(run_id):
+            # ADR-029 §9a: worker proposals still waiting for review would leave the run's account incomplete,
+            # so the run waits for a human to approve or reject them before it can finish.
+            self._run_transition(
+                run_id, "AWAITING_OBLIGATION_APPROVAL", "proposed obligations await review before the run can finish"
+            )
+            return False
         self._run_transition(run_id, "VERIFYING", "all tasks terminal")
         fatal = sorted(
             {
@@ -900,8 +929,25 @@ class Controller:
                 )
                 return CommitOutcome("rejected", "envelope names a different task or lease", digest)
             if env.kind == "failure":
-                outcome = self._fail(task_id, lease_token, "worker reported failure", retryable=True)
-                return CommitOutcome(outcome, "worker reported failure", digest)
+                why = "worker reported failure" + (f": {env.notes[:300]}" if env.notes else "")
+                outcome = self._fail(task_id, lease_token, why, retryable=True)
+                return CommitOutcome(outcome, why, digest)
+            node = self.graph(run_id).nodes[task["node_id"]]
+            refused = self.result_binder.check(task, node, env) if self.result_binder else []
+            if refused:
+                events.append(
+                    conn,
+                    run_id=run_id,
+                    type="task.result_rejected",
+                    actor=self.repo.actor,
+                    subject_id=task_id,
+                    reason="result refused by the binder; nothing from it was applied",
+                    payload={"artifact": digest, "problems": refused},
+                )
+                outcome = self._fail(
+                    task_id, lease_token, "result refused: " + "; ".join(refused)[:300], retryable=True
+                )
+                return CommitOutcome(outcome, "result refused: " + "; ".join(refused), digest)
             ev = events.append(
                 conn,
                 run_id=run_id,
@@ -919,7 +965,9 @@ class Controller:
             self._task_transition(
                 task_id, "COMPLETED", "result committed", expect_token=lease_token, payload={"artifact": digest}
             )
-            self._queue_proposals(run_id, task_id, env.proposed_obligations)
+            proposed = self._queue_proposals(run_id, task_id, env.proposed_obligations)
+            if self.result_binder is not None:
+                self.result_binder.apply(task, node, env, digest, proposed)
         self.tick(run_id)
         return CommitOutcome("committed", "ok", digest)
 
@@ -962,10 +1010,13 @@ class Controller:
             self._fail_run(task["run_id"], f"node {node.id} failed and is fail_run: {reason}")
         return "failed"
 
-    def _queue_proposals(self, run_id: str, task_id: str, proposals: list[ProposedObligation]) -> None:
-        """I10: proposals are stored as pending, tainted, and never dispatched without human approval."""
+    def _queue_proposals(self, run_id: str, task_id: str, proposals: list[ProposedObligation]) -> list[str]:
+        """I10: proposals are stored as pending, tainted, and never dispatched without human approval.
+
+        Returns the new obligation ids in proposal order."""
+        out: list[str] = []
         if not proposals:
-            return
+            return out
         graph = self.graph(run_id)
         known = {n.predicate for n in graph.nodes.values() if n.expanding}
         targets = {(n.id, n.predicate) for n in graph.nodes.values() if n.expanding}
@@ -1011,6 +1062,8 @@ class Controller:
                 reason="proposed by a worker; queued for human approval",
                 payload={"predicate": p.predicate, "status": status},
             )
+            out.append(oid)
+        return out
 
     # ------------------------------------------------------------------ grants
 
@@ -1079,6 +1132,56 @@ class Controller:
             }
             for r in rows
         ]
+
+    def edit_obligation(
+        self,
+        run_id: str,
+        obligation_id: str,
+        editor: str,
+        *,
+        parameters: Mapping[str, Any] | None = None,
+        scope: Mapping[str, Any] | None = None,
+    ) -> None:
+        """A human edits a pending obligation before approving it (``ih obligations review``, docs/06 §3).
+
+        The before and after are recorded in one ``obligation.edited`` event. Only pending obligations can be
+        edited, and only by a human identity."""
+        self._human_only("edit_obligation")
+        if not editor.strip() or editor.startswith(("task:", "controller")):
+            raise ControllerError(f"editor {editor!r} is not a valid human identity")
+        row = self.conn.execute(
+            "SELECT * FROM obligations WHERE obligation_id = ? AND run_id = ?", (obligation_id, run_id)
+        ).fetchone()
+        if row is None or row["status"] != "proposed_pending_approval":
+            raise ControllerError(f"{obligation_id} is not a pending obligation of {run_id}")
+        before = {"parameters": json.loads(row["parameters_json"]), "scope": json.loads(row["scope_json"])}
+        after = {
+            "parameters": dict(parameters) if parameters is not None else before["parameters"],
+            "scope": dict(scope) if scope is not None else before["scope"],
+        }
+        if after == before:
+            return
+        from intelligence_harness.core.models.common_schema import Scope
+
+        Scope.model_validate(after["scope"])
+        with self._txn() as conn:
+            conn.execute(
+                "UPDATE obligations SET parameters_json = ?, scope_json = ? WHERE obligation_id = ?",
+                (
+                    json.dumps(after["parameters"], sort_keys=True),
+                    json.dumps(after["scope"], sort_keys=True),
+                    obligation_id,
+                ),
+            )
+            events.append(
+                conn,
+                run_id=run_id,
+                type="obligation.edited",
+                actor=f"human:{editor}",
+                subject_id=obligation_id,
+                reason=f"edited by {editor}",
+                payload={"before": before, "after": after},
+            )
 
     def approve_obligations(
         self,

@@ -1,0 +1,52 @@
+{
+ "schema_version": "0.1",
+ "package": {
+  "id": "agentigence/adjudicator",
+  "type": "role",
+  "version": "0.1.0",
+  "display_name": "Adjudicator",
+  "description": "Proposes one resolution per open objection. Proposals only; a human applies them.",
+  "license": "Apache-2.0",
+  "maintainers": [
+   "agentigence maintainers"
+  ]
+ },
+ "lineage": {
+  "parent": null,
+  "change_summary": "initial (H08)",
+  "changed_paths": [],
+  "inherits_results": false
+ },
+ "provides": [
+  "contract.propose_resolution.json"
+ ],
+ "execution": {
+  "kind": "declarative_prompt",
+  "entry": "prompt.md",
+  "trusted_first_party": true
+ },
+ "model_requirements": {
+  "required_features": [
+   "structured_output"
+  ],
+  "tested_models": []
+ },
+ "requested_grants": [
+  {
+   "effect": "model_call",
+   "audience": "anthropic.messages",
+   "max_cost_usd_per_attempt": 0.2
+  }
+ ],
+ "resources": {
+  "timeout_seconds": 120,
+  "max_turns": 2,
+  "max_output_bytes": 60000
+ },
+ "dependencies": [],
+ "evaluation": {
+  "conformance_fixtures": "fixtures/",
+  "known_failures": "KNOWN_FAILURES.md",
+  "results": []
+ }
+}

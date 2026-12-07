@@ -1,0 +1,109 @@
+{
+ "predicate": "extract_material_claims",
+ "predicate_version": "0.1.0",
+ "meaning": "True result: every item is a material claim the draft makes (factual, numerical, causal, comparative or attributional), its claim_text copied verbatim from the draft, its claimed scope no wider than the draft states, and no material claim of the draft is missing. Opinions and recommendations are listed with not_checkable_reason. The result judges nothing about truth.",
+ "parameters_schema": {
+  "type": "object",
+  "properties": {
+   "draft": {
+    "type": "string"
+   },
+   "sources": {
+    "type": "array"
+   }
+  }
+ },
+ "result_schema": {
+  "type": "object",
+  "required": [
+   "kind"
+  ],
+  "properties": {
+   "kind": {
+    "enum": [
+     "candidate",
+     "contrary_evidence",
+     "missing_input",
+     "failure",
+     "abstain"
+    ]
+   },
+   "claims": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "claim_text",
+      "claim_type",
+      "claimed_scope",
+      "cited_source_ids"
+     ],
+     "properties": {
+      "claim_text": {
+       "type": "string",
+       "minLength": 1
+      },
+      "draft_span": {},
+      "claim_type": {
+       "enum": [
+        "observation",
+        "computation",
+        "inference",
+        "assumption",
+        "forecast",
+        "recommendation"
+       ]
+      },
+      "claimed_scope": {
+       "type": "object"
+      },
+      "cited_source_ids": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "not_checkable_reason": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   },
+   "questions": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "reason": {
+    "type": "string"
+   }
+  },
+  "if": {
+   "properties": {
+    "kind": {
+     "const": "candidate"
+    }
+   }
+  },
+  "then": {
+   "required": [
+    "claims"
+   ]
+  }
+ },
+ "result_kinds": [
+  "candidate",
+  "failure",
+  "abstain"
+ ],
+ "determinism": "stochastic",
+ "fixtures": {
+  "meaning": "fixtures/meaning.json",
+  "min_cases": 10
+ },
+ "child_predicates": []
+}

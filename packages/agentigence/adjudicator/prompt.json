@@ -1,0 +1,20 @@
+{
+ "prompt_digest": "sha256:68629f9a0ff60b431040a7e1288e2b70712dd25303383e864adfaa84af9247bc",
+ "blocks": [
+  {
+   "what": "role system prompt",
+   "from": "spec/docs/roles/51-adjudicator.md",
+   "digest": "sha256:14bfaba88d982c79eb1450626712eac3623f59e1aef5cfaeed69e49eb49d0e4c"
+  },
+  {
+   "what": "workflow block",
+   "from": "spec/docs/08-verification-prompts.md ## 4. Adjudication prompt",
+   "digest": "sha256:c9e3b2f0e5f1d75a740975e216f2fb8129506062cd20a2e0672585e05f790578"
+  },
+  {
+   "what": "host output format (ADR-029, not copied)",
+   "from": "packages/agentigence/adjudicator/output.md",
+   "digest": "sha256:5c35379428d3b4dfdfaf6d226fc77d5a28c9f91f22cdea82fa5e5bfa59822cdc"
+  }
+ ]
+}
