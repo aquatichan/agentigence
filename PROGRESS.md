@@ -25,7 +25,7 @@ Last updated: 2026-12-07.
 
 ## Last verified test run
 
-Run 2026-12-07 after the H08 review fixes, Python 3.13, inside `unshare -rn` (no network): 788 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict (src, tests, tools) are clean. Models are up to date, the lockfile is current, the prompt copies match the spec, and the spec self-check passes. No model was called: every brief test uses a scripted model, priced like the real adapter.
+Run 2026-12-07 after the H08 review fixes, Python 3.13, inside `unshare -rn` (no network): 788 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict (src, tests, tools) are clean. Models are up to date, the lockfile is current, the prompt copies match the spec, and the spec self-check passes. No model was called: every brief test uses a scripted model, priced like the real adapter. CI is green on 8130ea3 ([run 47905083256](https://github.com/aquatichan/agentigence/actions/runs/47905083256)); the run for f6fbd2b ended in a GitHub `startup_failure` with no jobs.
 
 Earlier:
 
