@@ -24,7 +24,7 @@ Last updated: 2026-12-07.
 
 ## Last verified test run
 
-Run 2026-12-07 after the H07b review fixes, Python 3.13, inside `unshare -rn` (no network): 702 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions: pending for the H07b review-fix commit (last green: a6b935f, [run 47745832961](https://github.com/aquatichan/agentigence/actions/runs/47745832961)).
+Run 2026-12-07 after the H07b review fixes, Python 3.13, inside `unshare -rn` (no network): 702 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions on d8718bf: [run 47845690828](https://github.com/aquatichan/agentigence/actions/runs/47845690828), all three jobs passed (Linux 3.12/3.13 offline, macOS 15 3.13).
 
 ## What changed after the external review (2026-12-06)
 
