@@ -90,16 +90,34 @@ def run_create(
     from intelligence_harness.brief import sourcelist
 
     raw = json.loads(sources.read_text(encoding="utf-8"))
-    source_bytes = (
-        sources.read_bytes()
-        if isinstance(raw, dict) and raw.get("format") == sourcelist.FORMAT
-        else sourcelist.build(raw if isinstance(raw, list) else raw["sources"], sources.parent)
+    try:
+        source_bytes = (
+            sources.read_bytes()
+            if isinstance(raw, dict) and raw.get("format") == sourcelist.FORMAT
+            else sourcelist.build(raw if isinstance(raw, list) else raw["sources"], sources.parent)
+        )
+        entries = sourcelist.parse(source_bytes)
+    except ValueError as exc:
+        typer.echo(f"source list refused: {exc}", err=True)
+        raise typer.Exit(ExitCode.VALIDATION_ERROR) from None
+    # Ask before opening any receiver: no credentials are needed, and nothing is opened, until the person agrees
+    # (review minor 14). The runtime then checks that its receivers send to exactly the destinations agreed.
+    from intelligence_harness.providers.anthropic import AnthropicMessagesAdapter
+    from intelligence_harness.retrieval.receivers import FetchReceiver
+
+    send_to = sorted(
+        {AnthropicMessagesAdapter.destination} | ({FetchReceiver.destination} if any(e.url for e in entries) else set())
     )
+    typer.echo("This run sends the draft and source text to: " + ", ".join(send_to))
+    files = [e.file_name for e in entries if e.file_name]
+    if files:
+        typer.echo("Local files included: " + ", ".join(files))
+    if not yes and not typer.confirm("Proceed?", default=False):
+        raise typer.Exit(ExitCode.VALIDATION_ERROR)
     with ExitStack() as stack:
         rt = _runtime(project, stack, record=record, replay=replay)
-        send_to = rt.destinations(source_bytes)
-        typer.echo("This run sends the draft and source text to: " + ", ".join(send_to))
-        if not yes and not typer.confirm("Proceed?", default=False):
+        if rt.destinations(source_bytes) != send_to:
+            typer.echo(f"internal error: receivers send to {rt.destinations(source_bytes)}, not {send_to}", err=True)
             raise typer.Exit(ExitCode.VALIDATION_ERROR)
         run_id = rt.create(draft.read_bytes(), source_bytes, send_to=send_to, budget_usd=budget)
         rt.advance(run_id)
@@ -155,7 +173,9 @@ def obligations_review(
         if not approver:
             typer.echo("--approver is required with --apply", err=True)
             raise typer.Exit(ExitCode.VALIDATION_ERROR)
-        done = review.apply(rt.ctrl, rt.ledger, run_id, json.loads(apply.read_text(encoding="utf-8")), approver)
+        draft = rt.binder.draft_text(run_id)
+        doc = json.loads(apply.read_text(encoding="utf-8"))
+        done = review.apply(rt.ctrl, rt.ledger, run_id, doc, approver, draft=draft)
         typer.echo(json.dumps(done, indent=1))
         typer.echo(f"Continue: ih run resume {run_id}")
 

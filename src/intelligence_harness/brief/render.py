@@ -8,13 +8,14 @@ proposals marked as not applied. Text a model wrote is always attributed and quo
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from intelligence_harness.gates.engine import PASSING, GateResult
 from intelligence_harness.gates.export import LEGEND_TEXT, plan
 from intelligence_harness.ledger.records import ClaimRecord, LedgerSnapshot
-from intelligence_harness.ledger.support import locator_check, numeric_check, semantic_review
+from intelligence_harness.ledger.support import OPEN_OBJECTION, locator_check, numeric_check, semantic_review
 
 from . import text as tx
 
@@ -27,6 +28,14 @@ HEADINGS = {
     "withdrawn": "Withdrawn",
 }
 ORDER = ("body", "unresolved", "not_checked", "stale", "narrowed", "withdrawn")
+OTHER_STATUS = {
+    "capability_gap": "no package in this workflow checks this predicate",
+    "proposed_pending_approval": "never reviewed",
+    "rejected": "rejected at review",
+    "open": "approved at review, but the workflow had already run its checks",
+    "discharged": "approved at review, but not a draft claim",
+    "unmet": "approved at review, but not a draft claim",
+}
 
 
 def header_sentences(evidence: GateResult, complete: bool) -> list[str]:
@@ -38,8 +47,17 @@ def header_sentences(evidence: GateResult, complete: bool) -> list[str]:
     return out
 
 
-def document(snap: LedgerSnapshot, evidence: GateResult, *, complete: bool) -> dict[str, Any]:
-    """The object ``export.v1`` checks. ``complete`` is false when anything upstream failed."""
+def document(
+    snap: LedgerSnapshot,
+    evidence: GateResult,
+    *,
+    complete: bool,
+    others: Sequence[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """The object ``export.v1`` checks. ``complete`` is false when anything upstream failed.
+
+    ``others`` are obligations that are not claims of the draft (worker proposals, capability gaps). They are
+    listed outside ``sections``, because export.v1 anchors every section sentence to a claim."""
     sections = plan(snap, evidence)
     complete = complete and evidence.verdict in PASSING
     out: list[dict[str, Any]] = [
@@ -64,6 +82,7 @@ def document(snap: LedgerSnapshot, evidence: GateResult, *, complete: bool) -> d
         "ledger_digest": snap.digest,
         "completion": "complete" if complete else "partial",
         "sections": out,
+        "obligations_not_from_draft": [dict(o) for o in others],
     }
 
 
@@ -77,13 +96,23 @@ def _scope(s: Any) -> str:
     return ", ".join(parts)
 
 
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()<>#+!|~])")
+
+
+def _plain(text: str) -> str:
+    """Source or model text made inert for markdown: no control characters, no links, images or emphasis
+    (review minor 4: a reviewer's ``![](https://…)`` must not render as a remote image)."""
+    text = "".join(ch if ch.isprintable() or ch in " \t\n" else " " for ch in tx.neutralise(text))
+    return _MD_SPECIAL.sub(r"\\\1", " ".join(text.split()))
+
+
 def _quote(text: str, limit: int = 400) -> str:
-    text = " ".join(tx.neutralise(text).split())
+    text = _plain(text)
     return text if len(text) <= limit else text[:limit] + " …"
 
 
 def _tail(text: str, limit: int) -> str:
-    text = " ".join(tx.neutralise(text).split())
+    text = _plain(text)
     return text if len(text) <= limit else "… " + text[-limit:]
 
 
@@ -112,6 +141,17 @@ def markdown(
         for s in section["sentences"]:
             claim = claims[s["anchors"][0]]
             lines += _claim_block(claim, snap, evidence, allow, read, proposals, (not_checked_reasons or {}))
+    others = doc.get("obligations_not_from_draft") or []
+    if others:
+        lines += ["## Not checked: obligations that are not claims of the draft", ""]
+        lines.append("*Proposed by a model from source content (tainted), not by the draft. None was checked.*")
+        lines.append("")
+        for o in others:
+            state = OTHER_STATUS.get(str(o["status"]), str(o["status"]))
+            why = f"; {_quote(str(o['reason']))}" if o.get("reason") else ""
+            head = f"- `{o['obligation_id']}` ({_quote(str(o['predicate']), 80)}, {state}{why})"
+            lines.append(f"{head}: “{_quote(str(o['text']))}”")
+        lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -163,7 +203,12 @@ def _claim_block(
     if checks:
         out.append("- Checks run: " + "; ".join(checks))
     objections = sorted(snap.objections_for(claim.claim_id), key=lambda o: (o.status != "open", o.objection_id))
-    for o in objections[:3]:
+    shown = [o for o in objections if o.status in OPEN_OBJECTION]  # every open one (T-REP-3, review M4)
+    closed = [o for o in objections if o.status not in OPEN_OBJECTION]
+    shown += closed[:3]
+    if len(closed) > 3:
+        out.append(f"- {len(closed) - 3} more closed objection(s) are in the ledger")
+    for o in shown:
         out.append(f"- Objection `{o.objection_id}` ({o.kind}, by {o.raised_by}, {o.status}): “{_quote(o.statement)}”")
         for p in proposals:
             if p.get("objection_id") == o.objection_id:

@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from intelligence_harness.providers.base import NO_DEDUP, ReceiverDedup, Response
+from intelligence_harness.providers.pricing import PriceTable, load_prices
 from intelligence_harness.providers.routing import Route, Routing
 
 if TYPE_CHECKING:
@@ -45,6 +46,16 @@ def anthropic_request(route: Route, system: str, user: str, max_tokens: int) -> 
         "messages": [{"role": "user", "content": user}],
     }
     return json.dumps(body, ensure_ascii=False, sort_keys=True).encode("utf-8")
+
+
+def exposure(prices: PriceTable, request: bytes) -> int:
+    """The reservation the broker will demand for this exact request: the adapter's own maximum-exposure rule
+    (ADR-027), so the host never builds a call its budget cannot reserve (review M1)."""
+    from intelligence_harness.providers._common import request_object
+    from intelligence_harness.providers.anthropic import PROVIDER, validate
+
+    model, bound, max_tokens, caching = validate(request_object(request))
+    return prices.max_exposure(PROVIDER, model, input_bound=bound, max_tokens=max_tokens, caching=caching)
 
 
 def anthropic_text(body: bytes) -> tuple[str, str | None]:
@@ -105,6 +116,11 @@ class MockMessages:
     cost_usd_micros: int = 1_000
     model: str = "mock-model-1"
     calls: list[dict[str, Any]] = field(default_factory=list)
+    prices: PriceTable = field(default_factory=load_prices)
+
+    def price(self, request: bytes) -> int:
+        """Priced like the real adapter, so offline runs go through the broker's exposure check (review M1)."""
+        return exposure(self.prices, request)
 
     def invoke(self, effect_id: str, request: bytes) -> Response:
         body = json.loads(request)

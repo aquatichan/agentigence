@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import mimetypes
 import re
@@ -134,17 +135,34 @@ def parse(data: bytes) -> list[Entry]:
             out.append(Entry(**common, url=f"https://doi.org/{doi}"))
     if not out:
         raise SourceListError("the source list is empty")
+    editions: dict[str, tuple[str, str | None]] = {}
+    for e in out:  # one document cannot be two editions (the ledger registers it once, review M3)
+        ident = e.url or ("sha256:" + hashlib.sha256(e.data or b"").hexdigest())
+        if ident in editions and editions[ident][1] != e.edition:
+            raise SourceListError(
+                f"{editions[ident][0]} and {e.key} are the same document with different editions"
+                f" ({editions[ident][1]!r}, {e.edition!r})"
+            )
+        editions.setdefault(ident, (e.key, e.edition))
     return out
 
 
 def build(entries: list[dict[str, Any]], base: Path) -> bytes:
-    """Make a source list from a spec whose ``path`` entries name local files (``ih run``)."""
+    """Make a source list from a spec whose ``path`` entries name local files (``ih run``).
+
+    A path must be relative and stay inside ``base`` (the spec's folder), so a spec cannot pull in an arbitrary
+    file from the machine and send it to a model (review minor 14)."""
     sources: list[dict[str, Any]] = []
+    root = base.resolve()
     for e in entries:
         e = dict(e)
         path = e.pop("path", None)
         if path is not None:
+            if Path(str(path)).is_absolute():
+                raise SourceListError(f"source path {path!r} must be relative to the sources file")
             p = (base / str(path)).resolve()
+            if not p.is_relative_to(root):
+                raise SourceListError(f"source path {path!r} leaves the folder of the sources file")
             media = e.pop("media_type", None) or mimetypes.guess_type(p.name)[0] or "application/octet-stream"
             e["file"] = {
                 "name": p.name,

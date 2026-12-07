@@ -21,7 +21,7 @@ from intelligence_harness.ledger.support import LOCATOR_CHECKER, NUMERIC_CHECKER
 from intelligence_harness.retrieval.extract import ExtractionFailed
 from intelligence_harness.store import events
 
-from . import render, sourcelist, state
+from . import packets, render, sourcelist, state
 from . import text as tx
 from .prompting import PREAMBLE_DIGEST
 
@@ -51,6 +51,9 @@ class BriefBinder:
         if digest is None:
             raise LedgerError(f"run {run_id} has no input {name}")
         return self.c.artifacts.read(digest)
+
+    def draft_text(self, run_id: str) -> str:
+        return self._run_input(run_id, "draft").decode("utf-8", "replace")
 
     def _event(self, run_id: str, type_: str, subject: str, reason: str, payload: dict[str, Any], actor: str) -> None:
         events.append(
@@ -166,6 +169,11 @@ class BriefBinder:
         }.get(pkg)
         if handler is not None:
             handler(task, env, proposed)
+        # Every task's result rests on its pinned package: index it, so a revoked package finds its results (M6).
+        self.c.conn.execute(
+            "INSERT INTO deps (dependent_kind, dependent_id, dep_kind, dep_ref, dep_digest) VALUES ('task',?,?,?,?)",
+            (task["task_id"], "package", pkg, task["package_digest"]),
+        )
 
     def _apply_sources(self, task: Any, env: ResultEnvelope, _p: list[str]) -> None:
         run_id = task["run_id"]
@@ -220,6 +228,11 @@ class BriefBinder:
     def _apply_claims(self, task: Any, env: ResultEnvelope, proposed: list[str]) -> None:
         run_id = task["run_id"]
         claims = env.result.get("claims") or []
+        draft_deps = [  # a claim exists because this package read this draft (review M6)
+            Dependency("package", str(task["package_id"]), str(task["package_digest"])),
+            Dependency("input", "draft", str(state.run_input(self.c.conn, run_id, "draft"))),
+            Dependency("prompt", "preamble", PREAMBLE_DIGEST),
+        ]
         for i, (c, oid) in enumerate(zip(claims, proposed, strict=True)):
             scope = Scope.from_json(c["claimed_scope"])
             claim = self.ledger.add_claim(
@@ -229,6 +242,7 @@ class BriefBinder:
                 claimed_scope=scope,
                 evidence_scope=scope,  # placeholder until a passage is located; support stays not_checked
                 actor=f"task:{task['task_id']}",
+                depends_on=draft_deps,
             )
             self.c.conn.execute(
                 "INSERT INTO obligation_claims (obligation_id, run_id, claim_id, ordinal) VALUES (?,?,?,?)",
@@ -286,7 +300,10 @@ class BriefBinder:
             reason=f"passage located ({env.kind})",
             evidence=[Evidence(loc, "supports") for loc in locs],
             evidence_scope=Scope.from_json(res["evidence_scope"]),
-            depends_on=self._deps(run_id, locs, (task["package_id"], task["package_digest"])),
+            depends_on=_merge(
+                self.ledger.current(cid).depends_on,
+                self._deps(run_id, locs, (task["package_id"], task["package_digest"])),
+            ),
         )
         if env.kind == "contrary_evidence":
             self.ledger.add_objection(
@@ -310,8 +327,21 @@ class BriefBinder:
         assert cid is not None
         claim = self.ledger.current(cid)
         res = env.result
-        if env.kind == "abstain" and res.get("reason") == "no located passage to read":
+        # The host rebuilds the zero-context packet (review minors 8 and 9). Whether there was a passage to read
+        # is decided here, not taken from the reply, so a model cannot suppress its own review by echoing the
+        # host's "no passage" reason; and the packet the worker reports must be the one the host would build.
+        bound = state.bound_sources(self.c.conn, run_id)
+        key_of = {b.text_source_id: k for k, b in bound.items() if b.text_source_id}
+        fresh = packets.reader_packet(
+            claim, self.ledger.snapshot(run_id), self.c.artifacts.read, self.ledger.allow, key_of
+        )
+        if not fresh["passages"]:
             return  # nothing to review; the claim is not checked for want of a passage
+        sent = res.get("packet")
+        if not isinstance(sent, dict) or packets.digest(sent) != res.get("packet_digest"):
+            raise LedgerError("the reader result does not carry the packet it reports")
+        if sent.keys() != fresh.keys() or sent["claim"] != fresh["claim"] or sent["passages"] != fresh["passages"]:
+            raise LedgerError("the reader packet is not the zero-context packet the host builds for this claim")
         attempts = [a for a in res.get("attempts") or [] if a]
         locate = self._executor_attempt(task)
         reviewed = env.kind == "candidate"
@@ -321,6 +351,11 @@ class BriefBinder:
             verdict="PASS" if reviewed else "REVIEW_UNAVAILABLE",
             subject_ids=[claim.ref],
             subject_digests=[sha256_bytes(claim.text.encode("utf-8")), str(res.get("packet_digest"))],
+            depends_on=[  # the reader's answer rests on its package, the preamble and the exact packet (docs/06 §2)
+                Dependency("package", str(task["package_id"]), str(task["package_digest"])),
+                Dependency("prompt", "preamble", PREAMBLE_DIGEST),
+                Dependency("packet", str(task["task_id"]), str(res.get("packet_digest"))),
+            ],
             independence=REVIEWER_DECLARED,
             per_claim=[
                 {
@@ -350,8 +385,8 @@ class BriefBinder:
         assert cid is not None
         for o in env.result.get("objections") or []:
             statement = str(o["statement"])
-            if o.get("search"):
-                statement += f" [search: {json.dumps(o['search'], sort_keys=True)[:200]}]"
+            if o.get("basis") == "granted sources only":
+                statement += " (no quote: the reviewer read only the sources granted to this task)"
             self.ledger.add_objection(
                 task["run_id"],
                 claim_ids=[cid],
@@ -384,7 +419,9 @@ class BriefBinder:
             for t in self.c.tasks(run_id)
             if t["state"] == "FAILED" or (t["state"] == "SKIPPED" and (t["skip_reason"] or "").startswith("upstream"))
         ]
-        doc = render.document(snap, evidence, complete=not failed)
+        others = self.other_obligations(run_id)
+        approved_unchecked = [o for o in others if o["status"] in ("open", "discharged", "unmet")]
+        doc = render.document(snap, evidence, complete=not failed and not approved_unchecked, others=others)
         md = render.markdown(
             doc,
             snap,
@@ -478,4 +515,45 @@ class BriefBinder:
                     (r["obligation_id"],),
                 ).fetchone()
                 out[r["claim_id"]] = ev["reason"] if ev else "unmet"
+            elif r["status"] == "open":  # approved, but its check did not finish (review minor 6)
+                failed = self.c.conn.execute(
+                    "SELECT e.reason FROM events e JOIN tasks t ON t.task_id = e.subject_id"
+                    " WHERE t.obligation_id = ? AND e.to_state IN ('FAILED', 'SKIPPED', 'CANCELLED')"
+                    " ORDER BY e.seq DESC LIMIT 1",
+                    (r["obligation_id"],),
+                ).fetchone()
+                out[r["claim_id"]] = f"the check did not finish: {failed['reason']}" if failed else "not run"
         return out
+
+    def other_obligations(self, run_id: str) -> list[dict[str, Any]]:
+        """Obligations with no claim from the draft: worker proposals in any state, and capability gaps. The brief
+        lists every one of them (docs/06 §4, review B1); the completion guard checks that it does."""
+        rows = self.c.conn.execute(
+            "SELECT o.obligation_id, o.predicate, o.status, o.parameters_json, g.reason AS gap FROM obligations o"
+            " LEFT JOIN obligation_claims oc ON oc.obligation_id = o.obligation_id"
+            " LEFT JOIN capability_gaps g ON g.obligation_id = o.obligation_id"
+            " WHERE o.run_id = ? AND oc.claim_id IS NULL ORDER BY o.obligation_id",
+            (run_id,),
+        ).fetchall()
+        out = []
+        for r in rows:
+            params = json.loads(r["parameters_json"])
+            out.append(
+                {
+                    "obligation_id": r["obligation_id"],
+                    "predicate": r["predicate"],
+                    "status": r["status"],
+                    "text": str(params.get("claim_text") or "")[:500],
+                    "reason": r["gap"] or "",
+                }
+            )
+        return out
+
+
+def _merge(old: Any, new: list[Dependency]) -> list[Dependency]:
+    """A revision keeps what the claim already rested on (the intake, the draft) and adds the new dependencies."""
+    out: list[Dependency] = []
+    for d in [*old, *new]:
+        if d not in out:
+            out.append(d)
+    return out

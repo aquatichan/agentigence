@@ -38,7 +38,6 @@ MAX_TOKENS = {
     "adjudicator": 2000,
 }
 MAX_CLAIMS = 40
-FIRST_CALL_SHARE = 0.6  # of the task budget; the repair call gets what is left
 SCOPE_LEVELS = ("global", "domain", "local", "hyperlocal")
 OBJECTION_KINDS = ("counterexample", "scope_inflation", "arithmetic", "method", "missing_evidence", "other")
 
@@ -129,17 +128,25 @@ class BriefWorker:
         predicate: str,
         task: dict[str, Any],
     ) -> tuple[dict[str, Any], list[str], str | None]:
-        """One model call plus at most one repair. Returns the reply object, attempt ids, the reported model."""
+        """One model call plus at most one repair. Returns the reply object, attempt ids, the reported model.
+
+        Before anything is sent, the first call and the largest possible repair are priced with the adapter's own
+        rule; if both do not fit the task's allowance, nothing is sent (review M1)."""
         from intelligence_harness.broker.broker import Refused
 
         if effects is None:
             raise _Failed("no broker: model calls need an effect port")
         role = str(env.role_id)
-        contract = package.contract(predicate)
-        schema = contract["result_schema"]
-        task = {**task, "role_id": role, "predicate": predicate, "result_schema": schema}
+        full = self._full_task(env, package, predicate, task)
         system = prompting.system_prompt(package.prompt)
-        first = int(env.max_cost_usd_micros * FIRST_CALL_SHARE)
+        first_cost, repair_cost = self._costs(role, system, full)
+        cap = int(env.max_cost_usd_micros)
+        if first_cost + repair_cost > cap:
+            raise _Failed(
+                f"the packet does not fit the task budget: a call and its repair reserve"
+                f" {first_cost + repair_cost} micro-USD, the task has {cap}"
+            )
+        schema = full["result_schema"]
         attempts: list[str] = []
         try:
             reply = models.call(
@@ -147,9 +154,9 @@ class BriefWorker:
                 self.routing,
                 role,
                 system=system,
-                user=prompting.user_message(task),
+                user=prompting.user_message(full),
                 max_tokens=MAX_TOKENS.get(role, 1000),
-                max_cost_usd_micros=first,
+                max_cost_usd_micros=cap - repair_cost,
             )
             attempts.append(reply.attempt_id)
             obj, errors = prompting.check_reply(reply.text, schema) if reply.status == 200 else (None, ["HTTP error"])
@@ -159,9 +166,9 @@ class BriefWorker:
                     self.routing,
                     role,
                     system=system,
-                    user=prompting.repair_message(task, reply.text, errors),
+                    user=prompting.repair_message(full, reply.text, errors),
                     max_tokens=MAX_TOKENS.get(role, 1000),
-                    max_cost_usd_micros=env.max_cost_usd_micros - first,
+                    max_cost_usd_micros=cap - reply.cost_usd_micros,
                 )
                 attempts.append(reply.attempt_id)
                 obj, errors = prompting.check_reply(reply.text, schema)
@@ -173,15 +180,47 @@ class BriefWorker:
             raise _Failed("model returned failure: " + str(obj.get("reason", ""))[:300])
         return obj, attempts, reply.model_returned
 
-    def _budget_bytes(self, env: TaskEnvelope, package: Package, fixed: int) -> int:
-        route = self.routing.resolve(str(env.role_id))
-        return packets.fit_bytes(
-            self.prices,
-            route,
-            fixed_bytes=fixed + len(prompting.system_prompt(package.prompt).encode("utf-8")),
-            max_tokens=MAX_TOKENS.get(str(env.role_id), 1000),
-            budget_micros=int(env.max_cost_usd_micros * FIRST_CALL_SHARE),
-        )
+    def _full_task(self, env: TaskEnvelope, package: Package, predicate: str, task: dict[str, Any]) -> dict[str, Any]:
+        schema = package.contract(predicate)["result_schema"]
+        return {**task, "role_id": str(env.role_id), "predicate": predicate, "result_schema": schema}
+
+    def _costs(self, role: str, system: str, full: dict[str, Any]) -> tuple[int, int]:
+        """Reservations for the first call and for the largest repair it can lead to."""
+        route = self.routing.resolve(role)
+        if models.RECEIVERS.get(route.provider) is None:
+            raise _Failed(f"the brief has no request builder for provider {route.provider} (ADR-029 §1)")
+        max_tokens = MAX_TOKENS.get(role, 1000)
+        first = models.anthropic_request(route, system, prompting.user_message(full), max_tokens)
+        repair = models.anthropic_request(route, system, prompting.worst_repair(full), max_tokens)
+        return models.exposure(self.prices, first), models.exposure(self.prices, repair)
+
+    def _fit(
+        self,
+        env: TaskEnvelope,
+        package: Package,
+        predicate: str,
+        build: Callable[[int], dict[str, Any]],
+    ) -> dict[str, Any]:
+        """The task with the most source bytes whose call and worst repair still fit the allowance. ``build(n)``
+        makes the task with at most ``n`` bytes of source text. Returns ``build(0)`` if nothing fits."""
+        role = str(env.role_id)
+        system = prompting.system_prompt(package.prompt)
+        cap = int(env.max_cost_usd_micros)
+
+        def fits(n: int) -> bool:
+            first, repair = self._costs(role, system, self._full_task(env, package, predicate, build(n)))
+            return first + repair <= cap
+
+        if fits(packets.MAX_PACKET_BYTES):
+            return build(packets.MAX_PACKET_BYTES)
+        lo, hi = 0, packets.MAX_PACKET_BYTES
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if fits(mid):
+                lo = mid
+            else:
+                hi = mid - 1
+        return build(lo)
 
     # ------------------------------------------------------------------ snapshot_sources
 
@@ -297,20 +336,28 @@ class BriefWorker:
         base = {"claim_ref": claim.ref, "source_ids": keys}
         if not keys:
             return _envelope(env, "missing_input", {**base, "reason": "the draft cites no source for this claim"})
-        fixed = len(claim.text.encode("utf-8")) + 2048
-        budget = self._budget_bytes(env, pkg, fixed)
-        texts, missing = packets.source_texts(keys, bound, snap, artifacts.read, budget)
-        if not texts:
+        _all, missing = packets.source_texts(keys, bound, snap, artifacts.read, 0)
+        if len(missing) == len(keys):
             notes = {k: (bound[k].note if k in bound else "not in the source list") for k in keys}
             return _envelope(
                 env, "missing_input", {**base, "reason": "no cited source could be read", "sources": notes}
             )
-        task = {
-            "objective": "Locate the decisive passage for this claim in its cited sources.",
-            "claim": packets.claim_view(claim),
-            "authorized_sources": texts,
-            "unavailable_sources": missing,
-        }
+
+        def build(limit: int) -> dict[str, Any]:
+            texts, gone = packets.source_texts(keys, bound, snap, artifacts.read, limit)
+            return {
+                "objective": "Locate the decisive passage for this claim in its cited sources.",
+                "claim": packets.claim_view(claim),
+                "authorized_sources": texts,
+                "unavailable_sources": gone,
+            }
+
+        task = self._fit(env, pkg, "passage_supports_claim", build)
+        texts = task["authorized_sources"]
+        if all(t["text"] == tx.wrap("") for t in texts):
+            return _envelope(
+                env, "missing_input", {**base, "reason": "no source text fits this task's budget", "sources": {}}
+            )
         obj, attempts, model = self._ask(env, effects, pkg, "passage_supports_claim", task)
         kind = str(obj["kind"])
         locators, quotes = self._locate_quotes(
@@ -363,7 +410,12 @@ class BriefWorker:
                 quotes.append(entry)
                 continue
             data = artifacts.read(src.content_digest)
-            span = tx.find_quote(data, quote)
+            try:
+                span = tx.find_quote(data, quote)
+            except tx.AmbiguousQuote:
+                entry["why"] = "quote occurs more than once in the pinned bytes; quote more of the passage"
+                quotes.append(entry)
+                continue
             if span is None:
                 entry["why"] = "quote not found in the pinned bytes"
                 quotes.append(entry)
@@ -391,8 +443,7 @@ class BriefWorker:
         bound = state.bound_sources(self.ledger.conn, env.run_id)
         key_of = {b.text_source_id: k for k, b in bound.items() if b.text_source_id}
         packet = packets.reader_packet(claim, snap, artifacts.read, self.ledger.allow, key_of)
-        digest = sha256_bytes(json.dumps(packet, sort_keys=True, ensure_ascii=False).encode("utf-8"))
-        base = {"claim_ref": claim.ref, "packet_digest": digest}
+        base = {"claim_ref": claim.ref, "packet_digest": packets.digest(packet)}
         if not packet["passages"]:
             return _envelope(env, "abstain", {**base, "reason": "no located passage to read"})
         obj, attempts, model = self._ask(env, effects, pkg, "passage_supports_claim", packet)
@@ -418,16 +469,19 @@ class BriefWorker:
         key_of = {b.text_source_id: k for k, b in bound.items() if b.text_source_id}
         passages = [p for loc in claim.support_locators() if (p := packets.passage(loc, snap, artifacts.read, key_of))]
         others = [tx.wrap(c.text) for c in snap.claims if c.claim_id != claim.claim_id][:60]
-        fixed = len(json.dumps(passages)) + sum(len(o) for o in others) + 2048
         keys = sorted(bound)
-        texts, _missing = packets.source_texts(keys, bound, snap, artifacts.read, self._budget_bytes(env, pkg, fixed))
-        task = {
-            "objective": "Find the strongest specific reason this claim could be wrong or overstated.",
-            "claim": packets.claim_view(claim),
-            "passages": passages,
-            "granted_sources": texts,
-            "other_claims_for_context": others,
-        }
+
+        def build(limit: int) -> dict[str, Any]:
+            texts, _gone = packets.source_texts(keys, bound, snap, artifacts.read, limit)
+            return {
+                "objective": "Find the strongest specific reason this claim could be wrong or overstated.",
+                "claim": packets.claim_view(claim),
+                "passages": passages,
+                "granted_sources": texts,
+                "other_claims_for_context": others,
+            }
+
+        task = self._fit(env, pkg, "find_counterexample", build)
         obj, attempts, model = self._ask(env, effects, pkg, "find_counterexample", task)
         kept: list[dict[str, Any]] = []
         dropped: list[dict[str, Any]] = []
@@ -449,7 +503,9 @@ class BriefWorker:
                         "statement": statement,
                         "locators": locs,
                         "quotes": quotes,
-                        "search": o.get("search"),
+                        # The reviewer has no search grant, so a missing_evidence objection rests on the granted
+                        # sources alone; any "search" the model reports is not recorded (review minor 7).
+                        "basis": "granted sources only" if kind == "missing_evidence" and not locs else "quote",
                     }
                 )
         result = {
@@ -492,12 +548,28 @@ class BriefWorker:
                     ],
                 }
             )
-        task = {
-            "objective": "Propose one resolution per open objection. Nothing you propose is applied.",
-            "objections": items,
-        }
+
+        def build(limit: int) -> dict[str, Any]:
+            chosen, used = [], 0
+            for item in items:  # whole objections only, in id order, while they fit
+                size = len(json.dumps(item, ensure_ascii=False).encode("utf-8"))
+                if used + size > limit:
+                    break
+                chosen.append(item)
+                used += size
+            out: dict[str, Any] = {
+                "objective": "Propose one resolution per open objection. Nothing you propose is applied.",
+                "objections": chosen,
+            }
+            if len(chosen) < len(items):
+                out["omitted"] = f"{len(items) - len(chosen)} more open objection(s) did not fit this task's budget"
+            return out
+
+        task = self._fit(env, pkg, "propose_resolution", build)
+        if not task["objections"]:
+            return _envelope(env, "candidate", {"proposals": [], "reason": "no open objection fits the budget"})
         obj, attempts, model = self._ask(env, effects, pkg, "propose_resolution", task)
-        known = {i["objection_id"] for i in items}
+        known = {i["objection_id"] for i in task["objections"]}
         kept, dropped = [], []
         for p in obj.get("proposals") or []:
             oid = str(p.get("objection_id", ""))

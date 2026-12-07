@@ -1,0 +1,115 @@
+{
+ "package": "agentigence/anchor-check",
+ "cases": [
+  {
+   "id": "ac-01",
+   "case": "positive",
+   "input": {
+    "mutation": "none"
+   },
+   "expect": {
+    "verdict": "PASS"
+   }
+  },
+  {
+   "id": "ac-02",
+   "case": "negative",
+   "input": {
+    "mutation": "paraphrase"
+   },
+   "expect": {
+    "verdict": "FAIL"
+   }
+  },
+  {
+   "id": "ac-03",
+   "case": "negative",
+   "input": {
+    "mutation": "drop_claim"
+   },
+   "expect": {
+    "verdict": "FAIL"
+   }
+  },
+  {
+   "id": "ac-04",
+   "case": "negative",
+   "input": {
+    "mutation": "two_anchors"
+   },
+   "expect": {
+    "verdict": "FAIL"
+   }
+  },
+  {
+   "id": "ac-05",
+   "case": "negative",
+   "input": {
+    "mutation": "no_anchor"
+   },
+   "expect": {
+    "verdict": "FAIL"
+   }
+  },
+  {
+   "id": "ac-06",
+   "case": "negative",
+   "input": {
+    "mutation": "unanchored_sentence"
+   },
+   "expect": {
+    "verdict": "FAIL"
+   }
+  },
+  {
+   "id": "ac-07",
+   "case": "negative",
+   "input": {
+    "mutation": "move_to_body"
+   },
+   "expect": {
+    "verdict": "FAIL"
+   }
+  },
+  {
+   "id": "ac-08",
+   "case": "negative",
+   "input": {
+    "mutation": "header_tamper"
+   },
+   "expect": {
+    "verdict": "FAIL"
+   }
+  },
+  {
+   "id": "ac-09",
+   "case": "negative",
+   "input": {
+    "mutation": "unknown_section"
+   },
+   "expect": {
+    "verdict": "FAIL"
+   }
+  },
+  {
+   "id": "ac-10",
+   "case": "negative",
+   "input": {
+    "mutation": "wrong_run"
+   },
+   "expect": {
+    "verdict": "FAIL"
+   }
+  },
+  {
+   "id": "ac-11",
+   "case": "stale",
+   "input": {
+    "mutation": "old_ledger"
+   },
+   "expect": {
+    "verdict": "STALE"
+   }
+  }
+ ]
+}

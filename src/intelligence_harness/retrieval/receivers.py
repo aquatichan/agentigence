@@ -160,7 +160,6 @@ class HttpReceiver(FirstPartyReceiver):
     # A GET with no side effects: a 5xx from it, when it is free, is a definite answer (ADR-029 §11).
     side_effect_free = False
     deadline_seconds = 60.0  # total wall time per invoke, across redirects and the body read (ADR-029 §11)
-    _deadline: float | None = None
     _pacing: ClassVar[dict[str, float]] = {}
     _pacing_lock: ClassVar[threading.Lock] = threading.Lock()
 
@@ -223,10 +222,13 @@ class HttpReceiver(FirstPartyReceiver):
             self._pacing[self.name] = self._clock()
 
     def _start_deadline(self) -> None:
-        self._deadline = self._clock() + self.deadline_seconds
+        # Per thread, like the hop count: two concurrent invokes on one receiver keep their own deadlines (minor 11).
+        # The deadline is checked between body chunks; a single stalled read is bounded by the client's read timeout.
+        self._sent.deadline = self._clock() + self.deadline_seconds
 
     def _check_deadline(self) -> None:
-        if self._deadline is not None and self._clock() > self._deadline:
+        deadline = getattr(self._sent, "deadline", None)
+        if deadline is not None and self._clock() > deadline:
             raise httpx2.ReadTimeout(f"{self.name}: total deadline of {self.deadline_seconds:.0f}s passed")
 
     def _get(self, url: str, headers: dict[str, str], body: bytes | None = None) -> httpx2.Response:

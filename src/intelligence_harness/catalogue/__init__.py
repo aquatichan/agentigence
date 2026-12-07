@@ -45,6 +45,7 @@ class Package:
     manifest: dict[str, Any]
     digest: str
     contracts: dict[str, dict[str, Any]] = field(default_factory=dict)
+    prompt_bytes: bytes | None = None  # read once, from the same bytes the digest was computed over (review M2)
 
     @property
     def execution(self) -> dict[str, Any]:
@@ -52,8 +53,11 @@ class Package:
 
     @property
     def prompt(self) -> str:
-        """The package prompt (declarative packages); its bytes are part of the package digest."""
-        return (self.root / str(self.execution["entry"])).read_text(encoding="utf-8")
+        """The package prompt (declarative packages), as read when the package was loaded and digested. Later
+        edits to the file on disk are never used: a changed file only loads through a fresh, failing load."""
+        if self.prompt_bytes is None:
+            raise PackageError([f"{self.id} has no prompt (it is not a declarative package)"])
+        return self.prompt_bytes.decode("utf-8")
 
     def contract(self, predicate: str) -> dict[str, Any]:
         if predicate not in self.contracts:
@@ -64,13 +68,17 @@ class Package:
         return [dict(g) for g in self.manifest.get("requested_grants", [])]
 
 
-def _files(root: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
+def _read_all(root: Path) -> dict[str, bytes]:
+    out: dict[str, bytes] = {}
     for path in sorted(root.rglob("*")):
         if path.is_dir() or any(part in _SKIP_DIRS for part in path.relative_to(root).parts):
             continue
-        out[path.relative_to(root).as_posix()] = sha256_bytes(path.read_bytes())
+        out[path.relative_to(root).as_posix()] = path.read_bytes()
     return out
+
+
+def _files(root: Path) -> dict[str, str]:
+    return {rel: sha256_bytes(data) for rel, data in _read_all(root).items()}
 
 
 def _entry_digest(manifest: dict[str, Any]) -> str | None:
@@ -90,13 +98,18 @@ def package_digest(root: Path) -> str:
     A workflow package is pinned by its workflow file's bytes, which is what the controller compiles and stores
     (H04). Its manifest is validated on load but not pinned (ADR-029 §2).
     """
-    manifest = json.loads((root / MANIFEST).read_text(encoding="utf-8"))
+    return _digest_of(root, _read_all(root))
+
+
+def _digest_of(root: Path, blobs: dict[str, bytes]) -> str:
+    manifest = json.loads(blobs[MANIFEST]) if MANIFEST in blobs else {}
     if manifest.get("package", {}).get("type") == "workflow":
         files = sorted(root.glob(f"*{WORKFLOW_SUFFIX}"))
         if len(files) != 1:
             raise PackageError([f"{root.name}: a workflow package holds exactly one {WORKFLOW_SUFFIX} file"])
-        return sha256_bytes(files[0].read_bytes())
-    return sha256_bytes(canonical_json({"files": _files(root), "entry": _entry_digest(manifest)}))
+        return sha256_bytes(blobs[files[0].name])
+    digests = {rel: sha256_bytes(data) for rel, data in blobs.items()}
+    return sha256_bytes(canonical_json({"files": digests, "entry": _entry_digest(manifest)}))
 
 
 @cache
@@ -146,27 +159,37 @@ def read_manifest(root: Path) -> dict[str, Any]:
 
 
 def load_unpinned(root: Path) -> Package:
-    """Validate a package directory without the lockfile (``ih pkg conform``, ``ih pkg lock``)."""
-    manifest = read_manifest(root)
+    """Validate a package directory without the lockfile (``ih pkg conform``, ``ih pkg lock``).
+
+    Every file is read once; the manifest, contracts, prompt and digest all come from those same bytes."""
+    read_manifest(root)  # clear errors for a missing or malformed manifest
+    blobs = _read_all(root)
+    manifest: dict[str, Any] = json.loads(blobs[MANIFEST])
     problems = _check_manifest(manifest, root)
     if problems:
         raise PackageError([f"{root.name}: {p}" for p in problems])
     contracts: dict[str, dict[str, Any]] = {}
     for rel in manifest.get("provides", []):
-        contract = json.loads((root / rel).read_text(encoding="utf-8"))
+        if rel not in blobs:
+            raise PackageError([f"{root.name}: provides {rel}, which is missing"])
+        contract = json.loads(blobs[rel])
         errs = schemas.errors("capability-contract", contract)
         if errs:
             raise PackageError([f"{root.name}/{rel}: {e}" for e in errs])
         contracts[contract["predicate"]] = contract
     info = manifest["package"]
+    prompt = None
+    if manifest["execution"]["kind"] == "declarative_prompt":
+        prompt = blobs.get(str(manifest["execution"]["entry"]))
     return Package(
         id=info["id"],
         version=info["version"],
         type=info["type"],
         root=root,
         manifest=manifest,
-        digest=package_digest(root),
+        digest=_digest_of(root, blobs),
         contracts=contracts,
+        prompt_bytes=prompt,
     )
 
 

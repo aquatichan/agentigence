@@ -25,7 +25,7 @@ from intelligence_harness.core.canonical import sha256_bytes
 from intelligence_harness.providers.base import Receiver
 from intelligence_harness.providers.routing import Routing, load_routing
 
-from . import models, prompting
+from . import conform_det, models, prompting
 from .worker import MAX_TOKENS
 
 REQUIRED_CASES = (
@@ -61,6 +61,8 @@ class Report:
     def passed(self) -> bool:
         if self.problems:
             return False
+        if self.arm == "deterministic":
+            return True
         if self.arm != "live":
             return False
         return (self.agreement or 0) >= 0.9 and (self.stability or 0) >= 0.9
@@ -72,6 +74,10 @@ class Report:
             return "structure ok; meaning fixtures not run (no model)"
         if self.arm == "scripted":
             return "structure ok; scripted run only (not conformance)"
+        if self.arm == "deterministic":
+            return f"conformance-pass (deterministic, {len(self.rows)} fixtures)"
+        if self.arm == "none":
+            return "structure ok; no meaning fixtures for this package kind"
         return "conformance-pass" if self.passed else "conformance-fail"
 
 
@@ -96,7 +102,7 @@ def _fixtures(pkg: Package) -> tuple[list[dict[str, Any]], int, list[str]]:
 def structural(pkg: Package) -> list[str]:
     cases, min_cases, problems = _fixtures(pkg)
     if pkg.execution["kind"] != "declarative_prompt":
-        return problems  # deterministic packages conform through their unit tests (manifest names them)
+        return problems  # deterministic packages are graded by conform_det in run()
     if len(cases) < min_cases:
         problems.append(f"{len(cases)} meaning fixtures; the contract requires {min_cases}")
     if pkg.type == "checker":
@@ -191,7 +197,33 @@ def run(
 ) -> Report:
     pkg = load_unpinned(pkg_dir)
     report = Report(package=pkg.id, digest=pkg.digest, problems=structural(pkg))
-    if report.problems or pkg.execution["kind"] != "declarative_prompt" or receiver is None:
+    if report.problems:
+        return report
+    if pkg.execution["kind"] != "declarative_prompt":
+        # Deterministic code: grade its fixtures here, offline. A checker with no runner or too few fixtures fails.
+        rows, problems = conform_det.run(pkg)
+        report.problems += problems
+        report.arm = "deterministic" if pkg.id in conform_det.RUNNERS else "none"
+        report.rows = [
+            {
+                "task_id": r["case"],
+                "group": str(r["kind"]),
+                "arm_id": "deterministic:local",
+                "repeat": 0,
+                "outcome": "success" if r["ok"] else "failure",
+                "score": 1.0 if r["ok"] else 0.0,
+                "cost_usd": 0.0,
+                "wall_seconds": 0.0,
+                "bundle_digest": sha256_bytes(json.dumps(r["got"], sort_keys=True).encode("utf-8")),
+                "note": "ok" if r["ok"] else f"expected {r['expect']}",
+            }
+            for r in rows
+        ]
+        if rows:
+            report.agreement = sum(r["ok"] for r in rows) / len(rows)
+            report.stability = 1.0
+        return report
+    if receiver is None:
         return report
     report.arm = "scripted" if scripted else "live"
     routing = routing or load_routing()

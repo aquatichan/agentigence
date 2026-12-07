@@ -12,7 +12,9 @@ from dataclasses import dataclass
 
 DATA_OPEN = "<<data>>"
 DATA_CLOSE = "<</data>>"
-_WS = re.compile(rb"\s+")
+# Whitespace in UTF-8 bytes: ASCII \s, NBSP, the U+2000..U+200A spaces, narrow NBSP, ideographic space.
+_SPACE = rb"(?:\s|\xc2\xa0|\xe2\x80[\x80-\x8a\xaf]|\xe3\x80\x80)+"
+_DELIM = re.compile(r"<<\s*(/?)\s*data\s*>>", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -21,20 +23,34 @@ class Span:
     end: int
 
 
+class AmbiguousQuote(ValueError):
+    """The quote occurs more than once in the pinned bytes, so it does not say which passage is meant."""
+
+
 def find_quote(data: bytes, quote: str) -> Span | None:
-    """The first span of ``data`` that matches ``quote`` exactly or up to whitespace. None if absent or empty."""
+    """The one span of ``data`` that matches ``quote`` exactly or up to whitespace (Unicode spaces included).
+
+    None if absent, empty or shorter than 8 bytes. Raises ``AmbiguousQuote`` when it matches in more than one place:
+    binding to the first occurrence could cite a different edition or row than the model read (review minor 1).
+    """
     needle = quote.strip().encode("utf-8")
     if len(needle) < 8:  # a very short quote locates nothing in particular
         return None
     at = data.find(needle)
     if at >= 0:
+        if data.find(needle, at + 1) >= 0:
+            raise AmbiguousQuote(quote)
         return Span(at, at + len(needle))
-    words = [w for w in _WS.split(needle) if w]
+    words = [w.encode("utf-8") for w in quote.split()]
     if not words:
         return None
-    pattern = rb"\s+".join(re.escape(w) for w in words)
-    match = re.search(pattern, data)
-    return Span(match.start(), match.end()) if match else None
+    pattern = re.compile(_SPACE.join(re.escape(w) for w in words))
+    match = pattern.search(data)
+    if match is None:
+        return None
+    if pattern.search(data, match.start() + 1) is not None:
+        raise AmbiguousQuote(quote)
+    return Span(match.start(), match.end())
 
 
 def context(data: bytes, span: Span, radius: int = 600) -> tuple[str, str, str]:
@@ -55,8 +71,9 @@ def context(data: bytes, span: Span, radius: int = 600) -> tuple[str, str, str]:
 
 
 def neutralise(text: str) -> str:
-    """Data may not close (or open) its own block: delimiter strings inside it are escaped."""
-    return text.replace(DATA_CLOSE, "<</ data>>").replace(DATA_OPEN, "<< data>>")
+    """Data may not close (or open) its own block: delimiter-like strings inside it, in any case and spacing, are
+    escaped (review minor 2)."""
+    return _DELIM.sub(lambda m: "<< /data_>>" if m.group(1) else "<< data_>>", text)
 
 
 def wrap(text: str) -> str:

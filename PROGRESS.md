@@ -19,13 +19,13 @@ Last updated: 2026-12-07.
 | H06 Ledger, checks, gates (R0–R2) | Done, reviewed | [report](docs/handoffs/H06-report.md), [review](docs/reviews/2026-12-06-H06-review.md) | 2 blockers + 8 majors found and fixed with regression tests; T-EV-4 waits for H08 |
 | H07 Provider adapters and routing | Done, reviewed | [report](docs/handoffs/H07-report.md), [review](docs/reviews/2026-12-07-H07-review.md), [ADR-027](docs/adr/ADR-027-provider-adapters-pricing-pins.md) | Review: 1 blocker + 7 majors, fixed with regression tests (M7 documented: pin enforcement lands with H11). Live test not run: no credentials here |
 | H07b Retrieval | Done, reviewed | [report](docs/handoffs/H07b-report.md), [review](docs/reviews/2026-12-07-H07b-review.md), [ADR-028](docs/adr/ADR-028-retrieval-identity-extraction-freshness.md) | Review: 1 blocker (fetch SSRF via numeric hosts) + 4 majors + 12 minors, fixed with regression tests. Live tests not run: no network or keys here |
-| H08 Launch roles and the claim-support brief | Implemented offline; review and live run pending | [ADR-029](docs/adr/ADR-029-brief-roles-bindings-reviewer-packet.md) | 10 packages (5 prompt packages with 54 meaning fixtures), `ih run`/`ih obligations review`/`ih brief`/`ih pkg`, full brief on a scripted model. Live dev run (3 tasks, ≤ $5) is for the owner to run |
+| H08 Launch roles and the claim-support brief | Done offline, reviewed; live run pending (owner) | [ADR-029](docs/adr/ADR-029-brief-roles-bindings-reviewer-packet.md), [review](docs/reviews/2026-12-07-H08-review.md), [report](docs/handoffs/H08-report.md) | 10 packages (5 prompt packages with 54 meaning fixtures; 3 deterministic checkers with 34 graded fixtures), `ih run`/`ih obligations review`/`ih brief`/`ih pkg`, full brief on a scripted model. Review: 1 blocker + 7 majors fixed with regression tests, M8 (digest coverage) deferred to H10-slim. Live dev run (3 tasks, ≤ $5) and `ih pkg conform --live` are for the owner to run |
 | H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
 | H03 Task pack | Not started | | Needs a second human labeller |
 
 ## Last verified test run
 
-Run 2026-12-07 after H08 (before its independent review), Python 3.13, inside `unshare -rn` (no network): 757 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict (src, tests, tools) are clean. Models are up to date, the lockfile is current, the prompt copies match the spec, and the spec self-check passes. No model was called: every brief test uses a scripted model.
+Run 2026-12-07 after the H08 review fixes, Python 3.13, inside `unshare -rn` (no network): 788 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict (src, tests, tools) are clean. Models are up to date, the lockfile is current, the prompt copies match the spec, and the spec self-check passes. No model was called: every brief test uses a scripted model, priced like the real adapter.
 
 Earlier:
 
@@ -55,6 +55,6 @@ Run 2026-12-07 after the H07b review fixes, Python 3.13, inside `unshare -rn` (n
 
 ## Next steps
 
-1. H08: independent review, then the owner's live dev run (`ih pkg conform --live` per prompt package, and the three tasks in `evals/dev/`). H07b carry-overs done in H08: 5xx and timeouts on free reads, the fetch deadline, `--record`/`--replay` on `ih run`. Deferred with reasons in ADR-029 §11: extraction outside the write lock (H10-slim), the 30-day freshness limit (H13-lite).
+1. H08 live run (owner): `ih pkg conform --live` per prompt package, then the three tasks in `evals/dev/` with `--budget 1.6` each. Then H09 (invalidation) and H10-slim (render, bundle, export classes, the package digest limit in ADR-029 amendment 15). Deferred with reasons in ADR-029 §11: extraction outside the write lock (H10-slim), the 30-day freshness limit (H13-lite).
 2. First live run (owner, after H07 + H07b): `ant auth login` (or `ANTHROPIC_API_KEY`), optional `TAVILY_API_KEY`, `OPENALEX_API_KEY`, `IH_CROSSREF_MAILTO`, then `IH_LIVE=1 uv run pytest tests/providers/test_live.py tests/retrieval/test_live_retrieval.py`. Then replace the synthetic fixtures with redacted recordings and measure tool and schema overheads (ADR-027).
 3. H11 must enforce the pin rule (`Routing.check_evaluation`, `row_usable`).

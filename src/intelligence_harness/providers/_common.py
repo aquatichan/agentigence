@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from collections.abc import Iterator
 from typing import Any
 
@@ -118,9 +119,12 @@ def request_object(request: bytes) -> dict[str, Any]:
     return obj
 
 
-class SendCounter:
+class SendCounter(threading.local):
     """An httpx2 request hook. httpx2 calls it immediately before each hop goes to the transport, so ``hops`` is
-    the number of requests that may have left: 0 means the SDK failed before anything was sent."""
+    the number of requests that may have left: 0 means the SDK failed before anything was sent.
+
+    Its attributes are per thread (the sync client calls the hook on the invoking thread), so concurrent invokes on
+    one receiver keep their own hop counts and deadlines (H08 review minor 11)."""
 
     def __init__(self) -> None:
         self.hops = 0

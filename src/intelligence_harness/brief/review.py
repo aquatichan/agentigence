@@ -15,6 +15,7 @@ from intelligence_harness.ledger.records import Scope
 from intelligence_harness.ledger.store import Ledger
 
 from . import state
+from . import text as tx
 
 FORMAT = "obligation-review.v1"
 
@@ -57,16 +58,22 @@ def _scope_text(s: dict[str, Any]) -> str:
     return ", ".join(parts)
 
 
+def _line(value: Any) -> str:
+    """One terminal line: no control characters (ANSI escapes, newlines), so tainted text cannot fake a row
+    or a "will check" line on the approval screen (review minor 4)."""
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in str(value)).split())
+
+
 def table(items: list[dict[str, Any]]) -> str:
     if not items:
         return "No obligations are waiting for review."
     lines = []
     for r in items:
-        check = "yes" if r["will_check"] else f"no ({r['reason'] or 'reason not given'})"
+        check = "yes" if r["will_check"] else f"no ({_line(r['reason']) or 'reason not given'})"
         lines += [
-            f"[{r['n']}] {r['claim_text']}",
-            f"    scope: {_scope_text(r['claimed_scope'])}",
-            f"    sources: {', '.join(r['sources']) or 'none'}",
+            f"[{r['n']}] {_line(r['claim_text'])}",
+            f"    scope: {_line(_scope_text(r['claimed_scope']))}",
+            f"    sources: {_line(', '.join(r['sources'])) or 'none'}",
             f"    will check: {check}",
             f"    origin: {r['origin']} · {r['obligation_id']}",
             "",
@@ -82,14 +89,29 @@ def edit_file(run_id: str, items: list[dict[str, Any]]) -> str:
     return json.dumps({"format": FORMAT, "run_id": run_id, "rows": editable}, indent=2, ensure_ascii=False) + "\n"
 
 
-def apply(ctrl: Controller, ledger: Ledger, run_id: str, doc: dict[str, Any], approver: str) -> dict[str, list[str]]:
-    """Apply an edited review file. Raises ControllerError, and changes nothing, on any invalid row."""
+def apply(
+    ctrl: Controller,
+    ledger: Ledger,
+    run_id: str,
+    doc: dict[str, Any],
+    approver: str,
+    *,
+    draft: str | None = None,
+) -> dict[str, list[str]]:
+    """Apply an edited review file. Raises ControllerError, and changes nothing, on any invalid row.
+
+    A row may cite only sources bound to the run. When ``draft`` is given, an edited claim text that is no
+    longer in the draft is accepted (the person may reword it) but reported under ``warnings``: its brief entry
+    will not be anchored to a draft sentence (review minor 13).
+    """
     if doc.get("format") != FORMAT or doc.get("run_id") != run_id:
         raise ControllerError(f"not an {FORMAT} file for run {run_id}")
     pending = {o["obligation_id"]: o for o in ctrl.pending_obligations(run_id)}
     approve: list[str] = []
     reject: list[str] = []
     edited: list[str] = []
+    warnings: list[str] = []
+    bound = state.bound_sources(ctrl.conn, run_id)
     with ctrl._txn():
         for row in doc.get("rows") or []:
             oid = str(row.get("obligation_id"))
@@ -106,6 +128,12 @@ def apply(ctrl: Controller, ledger: Ledger, run_id: str, doc: dict[str, Any], ap
             scope = new_params["claimed_scope"]
             if not new_params["claim_text"]:
                 raise ControllerError(f"{oid}: claim text cannot be empty")
+            unknown = [k for k in new_params["source_ids"] if k not in bound]
+            if unknown:
+                raise ControllerError(f"{oid}: sources {unknown} are not bound to run {run_id}")
+            changed_text = new_params["claim_text"] != str(params.get("claim_text", "")).strip()
+            if draft is not None and changed_text and tx.verbatim_in(draft, new_params["claim_text"]) is None:
+                warnings.append(f"{oid}: the edited claim text is not in the draft; its entry will not be anchored")
             if new_params != params:
                 ctrl.edit_obligation(run_id, oid, approver, parameters=new_params, scope=scope)
                 edited.append(oid)
@@ -122,4 +150,4 @@ def apply(ctrl: Controller, ledger: Ledger, run_id: str, doc: dict[str, Any], ap
                     )
             (approve if row.get("will_check") else reject).append(oid)
         ctrl.approve_obligations(run_id, approve, approver, reject=reject)
-    return {"approved": approve, "rejected": reject, "edited": edited}
+    return {"approved": approve, "rejected": reject, "edited": edited, "warnings": warnings}

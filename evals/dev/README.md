@@ -14,6 +14,10 @@ Each folder has `draft.md`, `sources.json` (a list of entries with `path`, `url`
 which says what a correct brief should show. Run one with:
 
     ih run create --draft evals/dev/rfc8259/draft.md --sources evals/dev/rfc8259/sources.json \
-        --project /tmp/ih-dev --record /tmp/ih-dev/rfc8259.rec.json
+        --project /tmp/ih-dev --record /tmp/ih-dev/rfc8259.rec.json --budget 1.6
+
+`--budget 1.6` caps each run at $1.60, so the three runs together stay under the handoff's $5. The cap is hard:
+the broker refuses any call whose reservation would pass it, and a run that reaches it ends with the remaining
+claims listed as not checked. Without `--budget`, a run may spend up to the workflow's $4.00.
 
 The synthetic documents describe no real place, survey or clinic.

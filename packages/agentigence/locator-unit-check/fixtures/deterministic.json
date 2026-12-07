@@ -1,0 +1,338 @@
+{
+ "package": "agentigence/locator-unit-check",
+ "cases": [
+  {
+   "id": "lu-01",
+   "case": "positive",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "In 2023, 34 percent of adults cycled to work.",
+    "start": 27,
+    "end": 72,
+    "claim_text": "In 2023, 34 percent of adults cycled to work.",
+    "claimed_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "verified",
+    "requested_edition": null,
+    "source_edition": "2023"
+   },
+   "expect": {
+    "locator": "PASS",
+    "numeric": "PASS",
+    "scope": "EQUAL",
+    "status": "checks_pass"
+   }
+  },
+  {
+   "id": "lu-02",
+   "case": "negative",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "In 2023, 34 percent of adults cycled to work.",
+    "start": 30,
+    "end": 75,
+    "claim_text": "In 2023, 34 percent of adults cycled to work.",
+    "claimed_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "verified",
+    "requested_edition": null,
+    "source_edition": "2023"
+   },
+   "expect": {
+    "locator": "FAIL",
+    "status": "unsupported"
+   }
+  },
+  {
+   "id": "lu-03",
+   "case": "negative",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "In 2023, 34 percent of adults cycled to work.",
+    "start": 27,
+    "end": 72,
+    "claim_text": "In 2023, 43 percent of adults cycled to work.",
+    "claimed_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "verified",
+    "requested_edition": null,
+    "source_edition": "2023"
+   },
+   "expect": {
+    "locator": "PASS",
+    "numeric": "FAIL",
+    "status": "unsupported"
+   }
+  },
+  {
+   "id": "lu-04",
+   "case": "wrong-unit",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "Trips averaged 12 km each way.",
+    "start": 73,
+    "end": 103,
+    "claim_text": "Trips averaged 12 miles each way.",
+    "claimed_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "verified",
+    "requested_edition": null,
+    "source_edition": "2023"
+   },
+   "expect": {
+    "locator": "PASS",
+    "numeric": "FAIL",
+    "status": "unsupported"
+   }
+  },
+  {
+   "id": "lu-05",
+   "case": "positive",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "Trips averaged 12 km each way.",
+    "start": 73,
+    "end": 103,
+    "claim_text": "Trips averaged 12 km each way.",
+    "claimed_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "verified",
+    "requested_edition": null,
+    "source_edition": "2023"
+   },
+   "expect": {
+    "locator": "PASS",
+    "numeric": "PASS",
+    "status": "checks_pass"
+   }
+  },
+  {
+   "id": "lu-06",
+   "case": "wrong-edition",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "In 2023, 34 percent of adults cycled to work.",
+    "start": 27,
+    "end": 72,
+    "claim_text": "In 2023, 34 percent of adults cycled to work.",
+    "claimed_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "verified",
+    "requested_edition": "2019",
+    "source_edition": "2023"
+   },
+   "expect": {
+    "numeric": "FAIL",
+    "status": "unsupported"
+   }
+  },
+  {
+   "id": "lu-07",
+   "case": "positive",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "In 2023, 34 percent of adults cycled to work.",
+    "start": 27,
+    "end": 72,
+    "claim_text": "In 2023, 34 percent of adults cycled to work.",
+    "claimed_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "verified",
+    "requested_edition": "2023",
+    "source_edition": "2023"
+   },
+   "expect": {
+    "numeric": "PASS",
+    "status": "checks_pass"
+   }
+  },
+  {
+   "id": "lu-08",
+   "case": "scope-narrower",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "In 2023, 34 percent of adults cycled to work.",
+    "start": 27,
+    "end": 72,
+    "claim_text": "In 2023, 34 percent of adults cycled to work.",
+    "claimed_scope": {
+     "level": "hyperlocal",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "verified",
+    "requested_edition": null,
+    "source_edition": "2023"
+   },
+   "expect": {
+    "scope": "NARROWER"
+   }
+  },
+  {
+   "id": "lu-09",
+   "case": "scope-wider",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "In 2023, 34 percent of adults cycled to work.",
+    "start": 27,
+    "end": 72,
+    "claim_text": "In 2023, 34 percent of adults cycled to work.",
+    "claimed_scope": {
+     "level": "global",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "verified",
+    "requested_edition": null,
+    "source_edition": "2023"
+   },
+   "expect": {
+    "scope": "WIDER"
+   }
+  },
+  {
+   "id": "lu-10",
+   "case": "fabricated-source",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "In 2023, 34 percent of adults cycled to work.",
+    "start": 27,
+    "end": 72,
+    "claim_text": "In 2023, 34 percent of adults cycled to work.",
+    "claimed_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "unverified",
+    "requested_edition": null,
+    "source_edition": "2023"
+   },
+   "expect": {
+    "status": "not_checked"
+   }
+  },
+  {
+   "id": "lu-11",
+   "case": "negative",
+   "input": {
+    "source_text": "Lakeside survey (fixture). In 2023, 34 percent of adults cycled to work. Trips averaged 12 km each way.\nThe 2019 edition reported 25 percent.\n",
+    "quote": "The 2019 edition reported 25 percent.",
+    "start": 104,
+    "end": 141,
+    "claim_text": "In 2023, 34 percent of adults cycled to work.",
+    "claimed_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "evidence_scope": {
+     "level": "local",
+     "subject": "cycling to work",
+     "time_window": "2023",
+     "population": "adults"
+    },
+    "existence": "verified",
+    "requested_edition": null,
+    "source_edition": "2023"
+   },
+   "expect": {
+    "locator": "PASS",
+    "numeric": "FAIL",
+    "status": "unsupported"
+   }
+  }
+ ]
+}

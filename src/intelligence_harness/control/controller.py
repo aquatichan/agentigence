@@ -948,28 +948,72 @@ class Controller:
                     task_id, lease_token, "result refused: " + "; ".join(refused)[:300], retryable=True
                 )
                 return CommitOutcome(outcome, "result refused: " + "; ".join(refused), digest)
-            ev = events.append(
-                conn,
-                run_id=run_id,
-                type="task.result_committed",
-                actor=self.repo.actor,
-                subject_id=task_id,
-                reason=f"result kind {env.kind}",
-                payload={"artifact": digest, "kind": env.kind},
-            )
-            conn.execute(
-                "INSERT INTO task_results (task_id, input_revision, artifact_digest, kind, committed_event)"
-                " VALUES (?,?,?,?,?)",
-                (task_id, task["input_revision"], digest, env.kind, ev.seq),
-            )
-            self._task_transition(
-                task_id, "COMPLETED", "result committed", expect_token=lease_token, payload={"artifact": digest}
-            )
-            proposed = self._queue_proposals(run_id, task_id, env.proposed_obligations)
-            if self.result_binder is not None:
-                self.result_binder.apply(task, node, env, digest, proposed)
+            conn.execute("SAVEPOINT bind_result")
+            try:
+                self._commit_accepted(conn, run_id, task, task_id, lease_token, node, env, digest)
+            except Exception as exc:  # the binder or a store write failed: undo all of it, keep the failure
+                conn.execute("ROLLBACK TO SAVEPOINT bind_result")
+                conn.execute("RELEASE SAVEPOINT bind_result")
+                why = f"result could not be applied: {type(exc).__name__}: {exc}"[:400]
+                events.append(
+                    conn,
+                    run_id=run_id,
+                    type="task.result_rejected",
+                    actor=self.repo.actor,
+                    subject_id=task_id,
+                    reason="applying the result raised; nothing from it was applied (review M3)",
+                    payload={"artifact": digest, "problems": [why]},
+                )
+                outcome = self._fail(task_id, lease_token, why, retryable=False)
+                return CommitOutcome(outcome, why, digest)
+            conn.execute("RELEASE SAVEPOINT bind_result")
         self.tick(run_id)
         return CommitOutcome("committed", "ok", digest)
+
+    def _commit_accepted(
+        self,
+        conn: Any,
+        run_id: str,
+        task: Any,
+        task_id: str,
+        lease_token: int,
+        node: Any,
+        env: ResultEnvelope,
+        digest: str,
+    ) -> None:
+        ev = events.append(
+            conn,
+            run_id=run_id,
+            type="task.result_committed",
+            actor=self.repo.actor,
+            subject_id=task_id,
+            reason=f"result kind {env.kind}",
+            payload={"artifact": digest, "kind": env.kind},
+        )
+        conn.execute(
+            "INSERT INTO task_results (task_id, input_revision, artifact_digest, kind, committed_event)"
+            " VALUES (?,?,?,?,?)",
+            (task_id, task["input_revision"], digest, env.kind, ev.seq),
+        )
+        self._task_transition(
+            task_id, "COMPLETED", "result committed", expect_token=lease_token, payload={"artifact": digest}
+        )
+        proposed = self._queue_proposals(run_id, task_id, env.proposed_obligations)
+        if self.result_binder is not None:
+            self.result_binder.apply(task, node, env, digest, proposed)
+        if proposed and self.run_state(run_id) == "RUNNING" and self._review_done(run_id):
+            # ADR-029 amendment 6 (review M5): a proposal made after the human review stops the run at once, so it
+            # is reviewed before anything downstream (the brief) is produced, not after.
+            self._run_transition(run_id, "AWAITING_OBLIGATION_APPROVAL", "a worker proposed obligations; review them")
+
+    def _review_done(self, run_id: str) -> bool:
+        """Every human node has run and finished (so a new proposal would otherwise never be reviewed)."""
+        graph = self.graph(run_id)
+        human = [n for n in graph.nodes.values() if n.kind == "human"]
+        if not human:
+            return False
+        done = {t["node_id"] for t in self.tasks(run_id) if t["state"] == "COMPLETED"}
+        return all(n.id in done for n in human) and bool(self.pending_obligations(run_id))
 
     def fail_task(self, task_id: str, lease_token: int, reason: str, *, retryable: bool = True) -> str:
         """A worker gave up (exception, timeout it noticed itself). Applies the node's on_failure policy."""

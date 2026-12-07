@@ -694,6 +694,7 @@ class Ledger:
         deterministic: bool = False,
         attempt_id: str | None = None,
         executor_attempt_id: str | None = None,
+        depends_on: Sequence[Dependency] = (),
     ) -> str:
         """A worker's review (semantic reader, counterexample search). It can never be a check record (ADR-024 §1).
 
@@ -723,6 +724,7 @@ class Ledger:
                 per_claim=tuple(dict(p) for p in per_claim),
             ),
             actor="worker",
+            depends_on=depends_on,
         )
 
     def _attested_independence(
@@ -765,8 +767,14 @@ class Ledger:
             }
         return out
 
-    def _insert_review(self, run_id: str, r: ReviewRecord, *, actor: str) -> str:
+    def _insert_review(self, run_id: str, r: ReviewRecord, *, actor: str, depends_on: Sequence[Dependency] = ()) -> str:
         with self.c._txn() as conn:
+            for dep in depends_on:  # what the review rests on (package, prompt, packet): reverse lookups (H08 M6)
+                conn.execute(
+                    "INSERT INTO deps (dependent_kind, dependent_id, dep_kind, dep_ref, dep_digest)"
+                    " VALUES ('review',?,?,?,?)",
+                    (r.review_id, dep.kind, dep.ref, dep.digest),
+                )
             conn.execute(
                 "INSERT INTO reviews (review_id, audit_kind, verdict, deterministic, independence_json, per_claim_json,"
                 " attempt_id, stale, created_at, run_id, writer, checker_id, checker_digest, result_json)"

@@ -1,0 +1,228 @@
+{
+ "package": "agentigence/source-check",
+ "cases": [
+  {
+   "id": "sc-01",
+   "case": "positive",
+   "input": {
+    "attempt": {
+     "effect": "read_source",
+     "state": "SETTLED",
+     "usage": {
+      "http_status": 200
+     },
+     "response_artifact": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "expect": {
+    "existence": "verified"
+   }
+  },
+  {
+   "id": "sc-02",
+   "case": "negative",
+   "input": {
+    "attempt": {
+     "effect": "read_source",
+     "state": "SETTLED",
+     "usage": {
+      "http_status": 404
+     },
+     "response_artifact": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "expect": {
+    "existence": "not_found"
+   }
+  },
+  {
+   "id": "sc-03",
+   "case": "negative",
+   "input": {
+    "attempt": {
+     "effect": "read_source",
+     "state": "SETTLED",
+     "usage": {
+      "http_status": 503
+     },
+     "response_artifact": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "expect": {
+    "existence": "unverified"
+   }
+  },
+  {
+   "id": "sc-04",
+   "case": "negative",
+   "input": {
+    "attempt": {
+     "effect": "read_source",
+     "state": "SETTLED",
+     "usage": {
+      "http_status": 0
+     },
+     "response_artifact": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "expect": {
+    "existence": "unverified"
+   }
+  },
+  {
+   "id": "sc-05",
+   "case": "negative",
+   "input": {
+    "attempt": {
+     "effect": "read_source",
+     "state": "UNRESOLVABLE",
+     "usage": {
+      "http_status": 200
+     },
+     "response_artifact": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "expect": {
+    "existence": "unverified"
+   }
+  },
+  {
+   "id": "sc-06",
+   "case": "fabricated-source",
+   "input": {
+    "attempt": {
+     "effect": "model_call",
+     "state": "SETTLED",
+     "usage": {
+      "http_status": 200
+     },
+     "response_artifact": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "expect": {
+    "existence": "unverified"
+   }
+  },
+  {
+   "id": "sc-07",
+   "case": "negative",
+   "input": {
+    "attempt": {
+     "effect": "read_source",
+     "state": "SETTLED",
+     "usage": {
+      "http_status": 200
+     },
+     "response_artifact": null
+    }
+   },
+   "expect": {
+    "existence": "unverified"
+   }
+  },
+  {
+   "id": "sc-08",
+   "case": "positive",
+   "input": {
+    "sources": [
+     {
+      "key": "A",
+      "title": "t",
+      "text": "x"
+     },
+     {
+      "key": "B",
+      "title": "u",
+      "url": "https://example.org/a"
+     }
+    ]
+   },
+   "expect": {
+    "source_list": "accepted"
+   }
+  },
+  {
+   "id": "sc-09",
+   "case": "wrong-edition",
+   "input": {
+    "sources": [
+     {
+      "key": "A",
+      "title": "t",
+      "text": "same",
+      "edition": "1"
+     },
+     {
+      "key": "B",
+      "title": "t",
+      "text": "same",
+      "edition": "2"
+     }
+    ]
+   },
+   "expect": {
+    "source_list": "refused"
+   }
+  },
+  {
+   "id": "sc-10",
+   "case": "wrong-edition",
+   "input": {
+    "sources": [
+     {
+      "key": "A",
+      "title": "t",
+      "url": "https://example.org/a",
+      "edition": "1"
+     },
+     {
+      "key": "B",
+      "title": "t",
+      "url": "https://example.org/a",
+      "edition": "2"
+     }
+    ]
+   },
+   "expect": {
+    "source_list": "refused"
+   }
+  },
+  {
+   "id": "sc-11",
+   "case": "negative",
+   "input": {
+    "sources": [
+     {
+      "key": "A",
+      "title": "t",
+      "url": "file:///etc/passwd"
+     }
+    ]
+   },
+   "expect": {
+    "source_list": "refused"
+   }
+  },
+  {
+   "id": "sc-12",
+   "case": "negative",
+   "input": {
+    "sources": [
+     {
+      "key": "A",
+      "title": "t",
+      "text": "x"
+     },
+     {
+      "key": "A",
+      "title": "t",
+      "text": "y"
+     }
+    ]
+   },
+   "expect": {
+    "source_list": "refused"
+   }
+  }
+ ]
+}

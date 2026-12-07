@@ -1,19 +1,19 @@
 """Context packets: what each brief role is shown (docs/06 §2, ADR-029 §5).
 
 Packets are built by the host from the ledger snapshot and stored artifacts, never by a model. Source text is
-wrapped in data delimiters. A packet's size is bounded by the task's budget and by 60% of the context window,
-and truncation is stated in the packet itself.
+wrapped in data delimiters. A packet's size is bounded by what the task's budget can reserve for the call and its
+repair (the worker's ``_fit``, ADR-029 amendment 2) and by MAX_PACKET_BYTES; truncation is stated in the packet.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from intelligence_harness.core.canonical import sha256_bytes
 from intelligence_harness.ledger.records import ClaimRecord, LedgerSnapshot, Locator, ObjectionRecord
 from intelligence_harness.ledger.support import locator_check, numeric_check
-from intelligence_harness.providers.pricing import PriceTable
-from intelligence_harness.providers.routing import Route
 
 from . import text as tx
 from .state import BoundSource
@@ -21,28 +21,6 @@ from .state import BoundSource
 CONTEXT_RADIUS = 600
 MAX_PACKET_BYTES = 400_000  # 60% of a 200k-token window at <=4 bytes/token, rounded down (docs/06 §2)
 Read = Callable[[str], bytes]
-
-
-def fit_bytes(prices: PriceTable, route: Route, *, fixed_bytes: int, max_tokens: int, budget_micros: int) -> int:
-    """How many more prompt bytes a call can carry and still reserve no more than ``budget_micros``."""
-    if not prices.has(route.provider, route.model):
-        return MAX_PACKET_BYTES  # local models cost nothing; the context cap still applies
-
-    def cost(n: int) -> int:
-        return prices.max_exposure(
-            route.provider, route.model, input_bound=fixed_bytes + n + 2048, max_tokens=max_tokens, caching=False
-        )
-
-    if cost(0) > budget_micros:
-        return 0
-    lo, hi = 0, MAX_PACKET_BYTES
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if cost(mid) <= budget_micros:
-            lo = mid
-        else:
-            hi = mid - 1
-    return lo
 
 
 def _clip(text: str, limit: int) -> tuple[str, bool]:
@@ -137,6 +115,11 @@ def claim_view(claim: ClaimRecord) -> dict[str, Any]:
         "claim_type": claim.claim_type,
         "claimed_scope": claim.claimed_scope.to_json(),
     }
+
+
+def digest(packet: dict[str, Any]) -> str:
+    """The digest recorded for a packet: sha256 over its sorted-key JSON."""
+    return sha256_bytes(json.dumps(packet, sort_keys=True, ensure_ascii=False).encode("utf-8"))
 
 
 def reader_packet(

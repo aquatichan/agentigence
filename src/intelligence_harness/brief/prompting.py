@@ -14,6 +14,7 @@ from jsonschema import Draft202012Validator
 
 from intelligence_harness.core.canonical import sha256_bytes
 
+from . import text as tx
 from .models import TASK_MARKER
 
 # docs/06 §1, copied verbatim (the header line "SYSTEM PREAMBLE (fixed, versioned, digest recorded):" is a label in
@@ -71,13 +72,31 @@ def check_reply(text: str, schema: dict[str, Any]) -> tuple[dict[str, Any] | Non
     return (obj, []) if not errors else (None, errors)
 
 
+REPAIR_REPLY_BYTES = 4000
+REPAIR_ERROR_BYTES = 1000
+
+
+def _bounded(text: str, limit: int) -> str:
+    """At most ``limit`` UTF-8 bytes, with control characters other than newline removed, so the repair's size
+    (and so its price) has a fixed bound (review M1)."""
+    clean = "".join(ch for ch in text if ch == "\n" or ch.isprintable())
+    return clean.encode("utf-8")[:limit].decode("utf-8", "ignore")
+
+
 def repair_message(task: dict[str, Any], reply: str, errors: list[str]) -> str:
-    """docs/06 §4: one repair attempt with the validator errors appended."""
+    """docs/06 §4: one repair attempt with the validator errors appended. The previous reply is data: it may
+    echo source text, so it goes between delimiters like any other (review minor 3)."""
     return (
         user_message(task)
-        + "\n\nYOUR PREVIOUS REPLY (not valid):\n"
-        + reply[:4000]
+        + "\n\nYOUR PREVIOUS REPLY (not valid), as data:\n"
+        + tx.wrap(_bounded(tx.neutralise(reply), REPAIR_REPLY_BYTES))
         + "\n\nVALIDATOR ERRORS:\n- "
-        + "\n- ".join(errors)
+        + _bounded("\n- ".join(errors), REPAIR_ERROR_BYTES)
         + "\n\nReturn exactly one corrected JSON object."
     )
+
+
+def worst_repair(task: dict[str, Any]) -> str:
+    """The largest repair message ``task`` can lead to, for pricing before the first call: every byte of the
+    reply and errors a quote, which JSON doubles."""
+    return repair_message(task, '"' * REPAIR_REPLY_BYTES, ['"' * REPAIR_ERROR_BYTES])
