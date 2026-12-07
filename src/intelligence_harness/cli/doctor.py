@@ -90,13 +90,13 @@ def check_routing(project: Path) -> Check:
     override = project / "config" / "routing.yaml"
     try:
         routing = load_routing(override if override.is_file() else None)
-    except (RoutingError, OSError, ValueError) as exc:
-        return Check("routing", "fail", f"routing table unreadable: {exc}")
+    except (RoutingError, OSError, ValueError, TypeError, AttributeError) as exc:
+        return Check("routing", "fail", f"routing table unreadable: {type(exc).__name__}: {exc}")
     where = str(override) if override.is_file() else "shipped default"
     bad = routing.unpinned()
     if bad:
         names = ", ".join(f"{r.tier}={r.model}" for r in bad)
-        return Check("routing", "warn", f"{where}: not pinned ({names}); evaluation runs will be refused")
+        return Check("routing", "warn", f"{where}: not pinned ({names}); not usable for evaluation runs (ADR-027)")
     return Check("routing", "ok", f"{where}: {len(routing.tiers)} tiers, all pinned snapshots")
 
 
@@ -107,9 +107,9 @@ def check_prices(project: Path, today: date | None = None) -> Check:
     override = project / "config" / "prices.yaml"
     try:
         table = load_prices(override if override.is_file() else None)
-    except (OSError, ValueError, KeyError) as exc:
-        return Check("prices", "fail", f"price table unreadable: {exc}")
-    age = ((today or date.today()) - date.fromisoformat(table.as_of)).days
+        age = ((today or date.today()) - date.fromisoformat(table.as_of)).days
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError, AttributeError) as exc:
+        return Check("prices", "fail", f"price table unreadable: {type(exc).__name__}: {exc}")
     text = f"price table as of {table.as_of} ({table.digest[:15]}...)"
     if age > 30:
         return Check("prices", "warn", f"{text} is {age} days old; re-verify prices")

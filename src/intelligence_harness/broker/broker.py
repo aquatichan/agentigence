@@ -77,6 +77,25 @@ class Rules:
     check_budget: bool = True
 
 
+def _exposure(receiver: Receiver, request: bytes) -> int | str | None:
+    """The receiver's maximum exposure for this request (an int), a refusal reason (a str), or None when the
+    receiver does not price requests itself (the mocks: the caller's reservation is all there is)."""
+    price = getattr(receiver, "price", None)
+    if price is None:
+        return None
+    try:
+        return int(price(request))
+    except (ValueError, LookupError) as exc:
+        return f"request cannot be priced: {type(exc).__name__}"
+
+
+def _cost_free(receiver: Receiver) -> bool:
+    """Cost-free is decided by class, not by the receiver's own claim (ADR-027 §4)."""
+    from intelligence_harness.providers.ollama import OllamaAdapter
+
+    return isinstance(receiver, OllamaAdapter)
+
+
 def effect_id(run_id: str, task_id: str, input_revision: int, call_seq: int, epoch: int) -> str:
     return sha256_bytes(canonical_json([run_id, task_id, input_revision, call_seq, epoch]))
 
@@ -302,10 +321,13 @@ class Broker:
             reason = "grant issued under an older policy revision"
         elif receiver.destination not in destinations or receiver.destination not in permitted:
             reason = f"flow: destination {receiver.destination} not permitted by both the grant and the run's data"
-        elif req.max_cost_usd_micros < 0 or (
-            req.max_cost_usd_micros == 0 and not getattr(receiver, "cost_free", False)
-        ):
-            # Zero is admitted only for a receiver that declares itself cost-free (a loopback Ollama, ADR-027).
+        elif isinstance(exposure := _exposure(receiver, req.request), str):
+            reason = exposure
+        elif exposure is not None and req.max_cost_usd_micros < exposure:
+            # The reservation must cover the receiver's own maximum exposure (master architecture §6.2, ADR-027).
+            reason = f"reservation {req.max_cost_usd_micros} is below the receiver's maximum exposure {exposure}"
+        elif req.max_cost_usd_micros < 0 or (req.max_cost_usd_micros == 0 and not _cost_free(receiver)):
+            # Zero is admitted only for a receiver that is cost-free by class (a loopback Ollama, ADR-027).
             reason = "uncapped or zero-cost reservation refused"
         elif self.rules.check_budget:
             reason = self._budget_problem(run_id, task, grant_id, req.max_cost_usd_micros)
@@ -476,6 +498,19 @@ class Broker:
                     provider_request_id=response.request_id,
                     model_json=json.dumps(response.model, sort_keys=True) if response.model else None,
                 )
+                reserved = conn.execute(
+                    "SELECT reservation_usd_micros FROM attempts WHERE attempt_id = ?", (attempt_id,)
+                ).fetchone()[0]
+                if response.cost_usd_micros > int(reserved):
+                    # Recorded as charged, never capped; the event makes the overrun visible (ADR-027 §5).
+                    events.append(
+                        conn,
+                        run_id=self.c._task(task_id)["run_id"],
+                        type="effect.over_reservation",
+                        actor="broker",
+                        subject_id=attempt_id,
+                        reason=f"settled {response.cost_usd_micros} above the reservation {reserved}",
+                    )
         if lost:
             raise Refused("stale_lease: the lease was lost while the call was in flight; response recorded only")
         return EffectResult(

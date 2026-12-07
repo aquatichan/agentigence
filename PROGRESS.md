@@ -2,7 +2,7 @@
 
 Persistent record of what exists, what was verified and what is blocked. Update it in the same commit as the work. Never record a test result that was not run.
 
-Last updated: 2026-12-06.
+Last updated: 2026-12-07.
 
 ## Handoff status (order per ADR-019, accepted 2026-12-06)
 
@@ -17,12 +17,13 @@ Last updated: 2026-12-06.
 | H05-slim Broker | Done, reviewed | [report](docs/handoffs/H05-report.md), [review](docs/reviews/2026-12-06-H05-review.md) | Fault subset K1–K6 + timeout + branch/join; every kept broker rule shown load-bearing |
 | G2/G3 H06 parts | Specified | [ADR-024](docs/adr/ADR-024-assurance-predicates-r0-r2.md), [ADR-025](docs/adr/ADR-025-gates-export-scope.md) | R0–R2 predicates and revocation; gate aggregation, export path, PARTIAL rendering, scope order |
 | H06 Ledger, checks, gates (R0–R2) | Done, reviewed | [report](docs/handoffs/H06-report.md), [review](docs/reviews/2026-12-06-H06-review.md) | 2 blockers + 8 majors found and fixed with regression tests; T-EV-4 waits for H08 |
-| H07, H07b, H08, H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
+| H07 Provider adapters and routing | Done, reviewed | [report](docs/handoffs/H07-report.md), [review](docs/reviews/2026-12-07-H07-review.md), [ADR-027](docs/adr/ADR-027-provider-adapters-pricing-pins.md) | Review: 1 blocker + 7 majors, fixed with regression tests (M7 documented: pin enforcement lands with H11). Live test not run: no credentials here |
+| H07b, H08, H10-slim, H13-lite | Not started | | See the [roadmap](docs/ROADMAP.md) |
 | H03 Task pack | Not started | | Needs a second human labeller |
 
 ## Last verified test run
 
-Run 2026-12-06 after the H06 review fixes, Python 3.13, inside `unshare -rn` (no network): 415 passed. ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions on a9b361b: [run 47674894678](https://github.com/aquatichan/agentigence/actions/runs/47674894678), all three jobs passed (Linux 3.12/3.13 offline, macOS 15 3.13).
+Run 2026-12-07 after the H07 review fixes, Python 3.13, inside `unshare -rn` (no network): 572 passed, 1 skipped (the opt-in live provider test). ruff, ruff format and mypy --strict (src and tests) are clean. Models are up to date. The spec self-check passes. GitHub Actions: see the H07 CI line below once it has run.
 
 ## What changed after the external review (2026-12-06)
 
@@ -42,4 +43,6 @@ Run 2026-12-06 after the H06 review fixes, Python 3.13, inside `unshare -rn` (no
 
 ## Next steps
 
-1. H07 provider adapters (real model calls through the broker) and H07b retrieval (scholarly APIs, web search, pinned extraction; G2 gap freshness first). Then H08: brief roles and bindings (G5) and the brief end to end (T-EV-4).
+1. H07b retrieval (scholarly APIs, web search, pinned extraction; G2 gap freshness first). Then H08: brief roles and bindings (G5) and the brief end to end (T-EV-4).
+2. First live provider run when credentials are available (`ant auth login`, then `IH_LIVE=1`): replace the synthetic fixtures with redacted recordings and measure tool and schema overheads (ADR-027).
+3. H11 must enforce the pin rule (`Routing.check_evaluation`, `row_usable`).

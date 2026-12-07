@@ -291,7 +291,7 @@ def test_shipped_price_table_refuses_every_openai_model() -> None:
 
 
 def ollama(script: Script) -> OllamaAdapter:
-    return OllamaAdapter(transport=script.transport())
+    return OllamaAdapter(_test_transport=script.transport())
 
 
 def test_ollama_success_is_free_and_records_the_returned_model() -> None:

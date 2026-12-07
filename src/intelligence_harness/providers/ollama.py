@@ -1,8 +1,10 @@
 """OllamaAdapter: a local Ollama server's ``/api/chat`` as a broker receiver (docs/09 §1).
 
 Local calls cost nothing, so the adapter declares ``cost_free`` and the broker admits it with a zero reservation.
-That is safe only if the server is really local: Ollama's cloud models are billed, so the adapter refuses any
-base URL whose host is not a loopback address. The output is not deterministic even though the cost is zero.
+The adapter refuses a base URL whose host is not loopback and model names that mark Ollama's billed cloud models.
+That narrows the risk but does not remove it: a signed-in local daemon can serve a cloud model under a local
+alias, and a tunnel or proxy can listen on a loopback port. Pointing this adapter at such a server is an operator
+error that the adapter cannot detect (ADR-027 §4). The output is not deterministic even though the cost is zero.
 
 No retries: the adapter makes exactly one HTTP request per invoke, through an httpx2 client whose transport has
 ``retries=0``. ``stream`` must be stated as false in the request (Ollama streams by default).
@@ -18,8 +20,8 @@ from urllib.parse import urlsplit
 import httpx2
 
 from intelligence_harness.providers import _common
-from intelligence_harness.providers._common import UnpriceableRequest, is_pre_send, request_object
-from intelligence_harness.providers.base import NO_DEDUP, NotSent, ReceiverDedup, Response, Uncertain
+from intelligence_harness.providers._common import UnpriceableRequest, request_object
+from intelligence_harness.providers.base import NO_DEDUP, NotSent, ReceiverDedup, Response
 
 PROVIDER = "ollama"
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
@@ -59,16 +61,20 @@ class OllamaAdapter:
     cost_free = True
     max_retries = 0
 
-    def __init__(self, base_url: str = DEFAULT_BASE_URL, *, transport: httpx2.BaseTransport | None = None) -> None:
+    def __init__(
+        self, base_url: str = DEFAULT_BASE_URL, *, _test_transport: httpx2.BaseTransport | None = None
+    ) -> None:
         parts = urlsplit(base_url)
         if parts.scheme not in ("http", "https") or not parts.hostname or not _is_loopback(parts.hostname):
             raise ValueError(f"{self.name}: base_url must be a loopback http(s) URL, got {base_url!r}")
         self.base_url = base_url.rstrip("/")
         self._client = httpx2.Client(
-            transport=transport or httpx2.HTTPTransport(retries=0),
+            transport=_test_transport or httpx2.HTTPTransport(retries=0),
             timeout=httpx2.Timeout(600.0, connect=5.0),
             trust_env=False,  # never route a local call through a proxy
+            follow_redirects=False,
         )
+        self._sent = _common.harden(self._client)
         _common.quiet_sdk_loggers()
 
     def price(self, request: bytes) -> int:
@@ -81,15 +87,13 @@ class OllamaAdapter:
             requested = validate(obj)
         except ValueError as exc:
             raise NotSent(f"request refused before send: {type(exc).__name__}") from None
+        self._sent.hops = 0
         try:
             http = self._client.post(
                 f"{self.base_url}/api/chat", content=request, headers={"content-type": "application/json"}
             )
-        except httpx2.TransportError as exc:
-            kind = type(exc).__name__
-            if is_pre_send(exc):
-                raise NotSent(f"{self.name}: {kind} before the request was written") from None
-            raise Uncertain(f"{self.name}: {kind} after the request may have been written") from None
+        except Exception as exc:
+            raise _common.classify(self.name, exc, self._sent.hops) from None
         body = http.content
         usage: dict[str, Any] = {}
         model: dict[str, Any] | None = None

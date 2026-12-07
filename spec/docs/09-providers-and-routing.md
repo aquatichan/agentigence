@@ -45,7 +45,7 @@ policies:
 pin_policy: "dated snapshot ids only; aliases rejected at compile time for evaluation runs"
 ```
 
-Model ids are deliberately left as placeholders, because current snapshot names change. `ih doctor` refuses an evaluation run whose routing uses an undated alias. Since the 4.6 generation, Anthropic's dateless ids are themselves pinned snapshots, so the implemented rule is "pinned snapshot", not "dated": a dated id, or a dateless id listed in `pinned_snapshots` with the provider page that says it is pinned; never an id containing `latest` (ADR-027, 2026-12-07).
+Model ids are deliberately left as placeholders, because current snapshot names change. `ih doctor` refuses an evaluation run whose routing uses an undated alias. Since the 4.6 generation, Anthropic's dateless ids are themselves pinned snapshots, so the implemented rule is "pinned snapshot", not "dated": a dated id, or a dateless id listed in `pinned_snapshots` with the provider page that says it is pinned; never an id containing `latest` (ADR-027, 2026-12-07). v0.1 has no evaluation run mode yet, so `ih doctor` only warns; the evaluation runner (H11) enforces the rule.
 
 ## 3. Cross-family review: how it is labelled
 

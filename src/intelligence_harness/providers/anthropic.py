@@ -10,7 +10,8 @@ The request the broker hands over is the JSON body of one ``messages.create`` ca
 - classifies every failure as a response (an HTTP status), :class:`NotSent` or :class:`Uncertain`.
 
 v0.1 accepts only requests whose cost has an upper bound computable in advance: text, tool use and tool results,
-client tools, global inference at standard speed. Images, documents, server tools (web search has per-use fees),
+client tools, global inference at standard speed. Replayed thinking blocks and sampling parameters are refused.
+Images, documents, server tools (web search has per-use fees),
 ``inference_geo`` and fast mode are refused before admission. Non-streaming only, so ``max_tokens`` is capped
 below the SDK's ten-minute non-streaming limit.
 """
@@ -21,8 +22,8 @@ import json
 from typing import Any
 
 from intelligence_harness.providers import _common
-from intelligence_harness.providers._common import UnpriceableRequest, is_pre_send, request_object, utf8_len
-from intelligence_harness.providers.base import NO_DEDUP, NotSent, ReceiverDedup, Response, Uncertain
+from intelligence_harness.providers._common import UnpriceableRequest, request_object, utf8_len
+from intelligence_harness.providers.base import NO_DEDUP, NotSent, ReceiverDedup, Response
 from intelligence_harness.providers.pricing import PriceTable, UnpricedModel, Usage, load_prices
 
 PROVIDER = "anthropic"
@@ -34,9 +35,6 @@ ALLOWED_KEYS = frozenset(
         "max_tokens",
         "messages",
         "system",
-        "temperature",
-        "top_p",
-        "top_k",
         "stop_sequences",
         "thinking",
         "output_config",
@@ -46,7 +44,13 @@ ALLOWED_KEYS = frozenset(
         "cache_control",
     }
 )
-ALLOWED_BLOCKS = frozenset({"text", "tool_use", "tool_result", "thinking", "redacted_thinking"})
+# Thinking blocks replayed in history are refused: with display "omitted" a block is a signature whose bytes say
+# nothing about the tokens it is billed as (ADR-027 §3).
+ALLOWED_BLOCKS = frozenset({"text", "tool_use", "tool_result"})
+# Allowance for rendering an output_config.format schema into the prompt, on top of its bytes (unmeasured; the
+# live test is where to measure it).
+SCHEMA_OVERHEAD = 1024
+CLIENT_KWARGS = frozenset({"api_key", "auth_token", "base_url", "timeout", "http_client", "profile"})
 
 
 def _has_key(value: Any, key: str) -> bool:
@@ -102,6 +106,8 @@ def validate(obj: dict[str, Any]) -> tuple[str, int, int, bool]:
         + utf8_len(obj.get("system", ""))
         + utf8_len(obj.get("tools", []))
         + utf8_len(obj.get("tool_choice", {}))
+        + utf8_len(obj.get("output_config", {}))
+        + (SCHEMA_OVERHEAD if "output_config" in obj else 0)
         + _common.PER_REQUEST_OVERHEAD
         + _common.PER_ITEM_OVERHEAD * items
     )
@@ -150,6 +156,14 @@ def settle(
         stop_reason=msg.get("stop_reason"),
     )
     flags: list[str] = []
+    raw_usage = msg.get("usage")
+    if not isinstance(raw_usage, dict):
+        flags.append("missing_usage")
+    else:
+        if raw_usage.get("inference_geo") not in (None, "", "global", "not_available"):
+            flags.append("nonstandard_pricing")
+        if raw_usage.get("speed") not in (None, "standard") or raw_usage.get("service_tier") not in (None, "standard"):
+            flags.append("nonstandard_pricing")
     server = (msg.get("usage") or {}).get("server_tool_use") or {}
     if any(int(v or 0) for v in server.values() if isinstance(v, int | float)):
         flags.append("server_tool_fees_unpriced")
@@ -158,8 +172,9 @@ def settle(
     else:
         flags.append("unpriced_returned_model")
         cost = reservation
-    if "server_tool_fees_unpriced" in flags:
-        cost = max(cost, reservation)
+    if {"server_tool_fees_unpriced", "missing_usage", "nonstandard_pricing"} & set(flags):
+        cost = max(cost, reservation)  # a multiplier or fee the table does not hold: charge at least the bound
+        flags = sorted(set(flags))
     if returned != requested:
         flags.append("returned_model_differs")
     if cost > reservation:
@@ -180,17 +195,30 @@ class AnthropicMessagesAdapter:
         import anthropic
 
         if client is None:
+            refused = set(client_kwargs) - CLIENT_KWARGS - {"max_retries"}
+            if refused:  # middleware can re-send; default headers can turn on server-side model fallback
+                raise ValueError(f"{self.name}: client options not allowed: {sorted(refused)}")
             if client_kwargs.get("max_retries", 0) != 0:
                 raise ValueError("max_retries must be 0: the broker owns retries")
             client_kwargs["max_retries"] = 0
-            client_kwargs.setdefault("open_telemetry", False)
-            client = anthropic.Anthropic(**client_kwargs)
-        if getattr(client, "max_retries", None) != 0:  # T-BUD-4
-            raise ValueError(f"{self.name}: SDK client must have max_retries == 0, got {client.max_retries!r}")
+            client = anthropic.Anthropic(open_telemetry=False, **client_kwargs)
         self._client = client
+        self._check_client()
+        self._sent = _common.harden(client._client)
         self._anthropic = anthropic
         self.prices = prices or load_prices()
         _common.quiet_sdk_loggers()
+
+    def _check_client(self) -> None:
+        """T-BUD-4, re-checked before every send: no SDK retries, no middleware, no beta headers."""
+        c = self._client
+        if getattr(c, "max_retries", None) != 0:
+            raise ValueError(f"{self.name}: SDK client must have max_retries == 0, got {c.max_retries!r}")
+        if getattr(c, "_middleware", ()):
+            raise ValueError(f"{self.name}: SDK client middleware is not allowed (it can re-send a request)")
+        headers = {k.lower() for k in (getattr(c, "_custom_headers", None) or {})}
+        if "anthropic-beta" in headers:
+            raise ValueError(f"{self.name}: beta headers are not allowed (server-side fallback changes the model)")
 
     @property
     def max_retries(self) -> int:
@@ -205,10 +233,15 @@ class AnthropicMessagesAdapter:
         try:
             obj = request_object(request)
             reservation = self.price(request)
-        except (ValueError, UnpricedModel) as exc:  # nothing was sent; the request is unusable
+            self._check_client()
+            if self._client._client.follow_redirects:
+                raise ValueError("redirects must be off")
+        except (ValueError, UnpricedModel) as exc:  # nothing was sent; the request or client is unusable
             raise NotSent(f"request refused before send: {type(exc).__name__}") from None
+        _common.quiet_sdk_loggers()
         requested = str(obj["model"])
         api = self._anthropic
+        self._sent.hops = 0
         try:
             raw = self._client.messages.with_raw_response.create(**obj)
         except api.APIStatusError as exc:
@@ -221,11 +254,8 @@ class AnthropicMessagesAdapter:
                 usage={"price_table_digest": self.prices.digest, "error_type": _error_type(http.content)},
                 model=None,
             )
-        except api.APIConnectionError as exc:  # APITimeoutError is a subclass
-            kind = type(exc).__name__
-            if is_pre_send(exc):
-                raise NotSent(f"{self.name}: {kind} before the request was written") from None
-            raise Uncertain(f"{self.name}: {kind} after the request may have been written") from None
+        except Exception as exc:  # connection errors, timeouts, and anything the SDK raises before or after send
+            raise _common.classify(self.name, exc, self._sent.hops) from None
         http = raw.http_response
         body = http.content
         cost, usage, model = settle(self.prices, requested, reservation, body)

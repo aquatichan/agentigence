@@ -17,6 +17,8 @@ from typing import Any
 
 import httpx2
 
+from intelligence_harness.providers.base import NotSent, Uncertain
+
 # Phases in which nothing was written to the receiver.
 PRE_SEND = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout, httpx2.UnsupportedProtocol)
 
@@ -52,7 +54,7 @@ def utf8_len(value: Any) -> int:
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
 
-_SDK_LOGGERS = ("anthropic", "openai", "httpx2", "httpcore")
+_SDK_LOGGERS = ("anthropic", "openai", "httpx2", "httpcore2", "httpcore", "httpx")
 
 
 class _DropBelowWarning(logging.Filter):
@@ -82,11 +84,66 @@ def quiet_sdk_loggers() -> None:
             logger.addFilter(_FILTER)
 
 
+MAX_DEPTH = 64
+
+
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"non-finite number {name} in request")
+
+
+def _depth_ok(value: Any) -> bool:
+    stack: list[tuple[Any, int]] = [(value, 1)]
+    while stack:
+        item, depth = stack.pop()
+        if depth > MAX_DEPTH:
+            return False
+        if isinstance(item, dict):
+            stack.extend((v, depth + 1) for v in item.values())
+        elif isinstance(item, list):
+            stack.extend((v, depth + 1) for v in item)
+    return True
+
+
 def request_object(request: bytes) -> dict[str, Any]:
+    """Parse a request. Refuses non-JSON, NaN/Infinity (the SDKs' encoders reject them only at send time) and
+    nesting deeper than MAX_DEPTH (which would otherwise surface as RecursionError inside the SDK)."""
     try:
-        obj = json.loads(request)
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise ValueError("request is not JSON") from exc
+        obj = json.loads(request, parse_constant=_reject_constant)
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
+        raise ValueError("request is not finite JSON") from exc
     if not isinstance(obj, dict):
         raise ValueError("request must be a JSON object")
+    if not _depth_ok(obj):
+        raise ValueError(f"request nests deeper than {MAX_DEPTH}")
     return obj
+
+
+class SendCounter:
+    """An httpx2 request hook. httpx2 calls it immediately before each hop goes to the transport, so ``hops`` is
+    the number of requests that may have left: 0 means the SDK failed before anything was sent."""
+
+    def __init__(self) -> None:
+        self.hops = 0
+
+    def __call__(self, request: httpx2.Request) -> None:
+        self.hops += 1
+
+
+def harden(http: httpx2.Client) -> SendCounter:
+    """No redirects (a 307/308 would re-POST the prompt to another host), and count the hops."""
+    http.follow_redirects = False
+    counter = SendCounter()
+    hooks = http.event_hooks
+    hooks["request"] = [*hooks.get("request", []), counter]
+    http.event_hooks = hooks
+    return counter
+
+
+def classify(name: str, exc: BaseException, hops: int) -> NotSent | Uncertain:
+    """NotSent only if no hop reached the transport, or the single hop failed while connecting."""
+    kind = type(exc).__name__
+    if hops == 0:
+        return NotSent(f"{name}: {kind} before any request was sent")
+    if hops == 1 and is_pre_send(exc):
+        return NotSent(f"{name}: {kind} before the request was written")
+    return Uncertain(f"{name}: {kind} after the request may have been written")

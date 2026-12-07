@@ -131,6 +131,7 @@ def openai_request(model: str = "gpt-test-2026-11-01", cap: int = 1000, **extra:
         "model": model,
         "max_output_tokens": cap,
         "store": False,
+        "service_tier": "default",
         "instructions": "You check claims.",
         "input": [{"role": "user", "content": [{"type": "input_text", "text": f"{SECRET_PROMPT} {SECRET_SOURCE}"}]}],
         **extra,

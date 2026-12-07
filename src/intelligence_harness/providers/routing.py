@@ -4,12 +4,17 @@ Routing maps tiers to provider model ids and policies (roles) to tiers. It is co
 For an evaluation run every routed model must be a pinned snapshot, because scores are compared only across the
 same snapshot (docs/09 §4):
 
-- an id ending in ``-YYYYMMDD`` is pinned;
+- an Anthropic id ending in ``-YYYYMMDD``, or an OpenAI id ending in ``-YYYY-MM-DD``, is pinned (Ollama tags can be
+  re-pointed, so no Ollama id is pinned by its name);
 - a dateless id is pinned only when ``pinned_snapshots`` lists it for its provider with the provider page that
   says so (Anthropic documents its dateless ids from the 4.6 generation on as pinned snapshots);
 - an id containing ``latest`` is never pinned.
 
 A returned model id that differs from the routed one excludes the result row (docs/09 §4): :func:`row_usable`.
+
+Enforcement: v0.1 has no evaluation run mode yet (run modes are simulation, replay and fresh_live). The evaluation
+runner (H11) must call :meth:`Routing.check_evaluation` before a holdout run and :func:`row_usable` per row; until
+then ``ih doctor`` reports unpinned ids as a warning. Tracked in PROGRESS open issues.
 """
 
 from __future__ import annotations
@@ -25,7 +30,11 @@ import yaml
 
 from intelligence_harness.core.canonical import digest
 
-DATED = re.compile(r"-(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$")
+# Dated snapshot forms per provider. Ollama tags can be re-pointed, so no Ollama id is pinned by its name.
+DATED = {
+    "anthropic": re.compile(r"-(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$"),
+    "openai": re.compile(r"-(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$"),
+}
 PROVIDERS = frozenset({"anthropic", "openai", "ollama"})
 
 
@@ -56,7 +65,10 @@ class Routing:
     def is_pinned(self, route: Route) -> bool:
         if "latest" in route.model:
             return False
-        return bool(DATED.search(route.model)) or route.model in self.pinned.get(route.provider, frozenset())
+        dated = DATED.get(route.provider)
+        if dated is not None and dated.search(route.model):
+            return True
+        return route.model in self.pinned.get(route.provider, frozenset())
 
     def unpinned(self) -> list[Route]:
         return [r for r in self.tiers.values() if not self.is_pinned(r)]
@@ -79,6 +91,8 @@ def _parse(raw: Mapping[str, Any]) -> Routing:
         raise RoutingError("routing: schema_version must be '0.1'")
     tiers: dict[str, Route] = {}
     for name, spec in (raw.get("tiers") or {}).items():
+        if not isinstance(spec, dict):
+            raise RoutingError(f"routing: tier {name} must be a mapping with provider and model")
         provider, model = spec.get("provider"), spec.get("model")
         if provider not in PROVIDERS:
             raise RoutingError(f"routing: tier {name}: unknown provider {provider!r}")
@@ -89,11 +103,11 @@ def _parse(raw: Mapping[str, Any]) -> Routing:
         raise RoutingError("routing: no tiers")
     policies = dict(raw.get("policies") or {})
     for name, spec in policies.items():
-        if spec.get("tier") not in tiers:
+        if not isinstance(spec, dict) or spec.get("tier") not in tiers:
             raise RoutingError(f"routing: policy {name} names unknown tier {spec.get('tier')!r}")
     pinned: dict[str, frozenset[str]] = {}
     for provider, spec in (raw.get("pinned_snapshots") or {}).items():
-        if not isinstance(spec.get("source"), str) or not spec["source"]:
+        if not isinstance(spec, dict) or not isinstance(spec.get("source"), str) or not spec["source"]:
             raise RoutingError(f"routing: pinned_snapshots.{provider} needs a source")
         pinned[provider] = frozenset(str(x) for x in spec.get("ids") or [])
     return Routing(tiers=tiers, policies=policies, pinned=pinned, digest=digest(dict(raw)))

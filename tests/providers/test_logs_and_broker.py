@@ -76,20 +76,27 @@ def test_t_log_1_no_prompt_or_response_text_in_logs(kind: str, debug_everything:
 
 
 def test_t_log_1_positive_control_sdk_logs_the_prompt_without_the_filter(
-    debug_everything: pytest.LogCaptureFixture,
+    debug_everything: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     adapter = anthropic_adapter(Script([reply("anthropic_message.json")]))
     base = logging.getLogger("anthropic._base_client")
+    monkeypatch.setattr(_common, "quiet_sdk_loggers", lambda: None)
     base.removeFilter(_common._FILTER)
     try:
         adapter.invoke("e", anthropic_request())
     finally:
-        _common.quiet_sdk_loggers()
+        base.addFilter(_common._FILTER)
     assert SECRET_PROMPT in _texts(debug_everything)  # so the test above would see a leak
 
 
+def test_t_log_1_transport_loggers_are_filtered_too() -> None:
+    _common.quiet_sdk_loggers()
+    for name in ("httpcore2", "httpx2", "anthropic._base_client", "openai._base_client"):
+        assert _common._FILTER in logging.getLogger(name).filters
+
+
 def test_t_log_1_ollama(debug_everything: pytest.LogCaptureFixture) -> None:
-    OllamaAdapter(transport=Script([reply("ollama_chat.json")]).transport()).invoke("e", ollama_request())
+    OllamaAdapter(_test_transport=Script([reply("ollama_chat.json")]).transport()).invoke("e", ollama_request())
     assert SECRET_PROMPT not in _texts(debug_everything)
 
 
@@ -177,7 +184,7 @@ def test_connect_error_through_the_broker_is_not_sent_and_retried_by_the_broker(
 
 
 def test_ollama_zero_reservation_is_admitted_only_for_a_cost_free_receiver(tmp_path: Path) -> None:
-    adapter = OllamaAdapter(transport=Script([reply("ollama_chat.json")]).transport())
+    adapter = OllamaAdapter(_test_transport=Script([reply("ollama_chat.json")]).transport())
     c, b, r = _setup(tmp_path, adapter)
     assert run_local(c, r, OneCall(adapter.name, ollama_request(), 0), broker=b) == "COMPLETED"
     row = c.conn.execute("SELECT * FROM attempts").fetchone()

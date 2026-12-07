@@ -184,7 +184,7 @@ def test_doctor_warns_when_project_routing_is_not_pinned(tmp_path: Path) -> None
     (tmp_path / "config").mkdir()
     _routing(tmp_path / "config", "claude-haiku-4-5")
     check = check_routing(tmp_path)
-    assert check.status == "warn" and "evaluation runs will be refused" in check.detail
+    assert check.status == "warn" and "not usable for evaluation runs" in check.detail
 
 
 def test_doctor_warns_on_a_stale_price_table(tmp_path: Path) -> None:
