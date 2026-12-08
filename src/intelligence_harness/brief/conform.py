@@ -71,7 +71,7 @@ class Report:
 
     def status(self) -> str:
         if self.problems:
-            return "FAIL (structure)"
+            return "FAIL (structure)" if self.arm in ("structural", "deterministic", "none") else "conformance-fail"
         if self.incomplete:
             return f"INCOMPLETE, not conformance: {self.incomplete} ({len(self.rows)} of {self.planned_runs} runs done)"
         if self.arm == "structural":
@@ -188,6 +188,18 @@ def grade(predicate: str, expect: dict[str, Any], obj: dict[str, Any] | None) ->
 
 # ---------------------------------------------------------------------- running
 
+RETRYABLE = frozenset({429, 500, 502, 503, 529})
+RETRY_WAITS = (5.0, 20.0, 60.0)
+
+
+def _provider_error(body: bytes) -> str:
+    """The provider's own error type and message, for the person running conformance. No request content."""
+    try:
+        err = json.loads(body).get("error") or {}
+        return f"{err.get('type')}: {str(err.get('message', ''))[:300]}"
+    except (ValueError, AttributeError):
+        return body[:200].decode("utf-8", "replace")
+
 
 def run(
     pkg_dir: Path,
@@ -198,6 +210,7 @@ def run(
     max_usd: float = 1.0,
     scripted: bool = False,
     clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> Report:
     pkg = load_unpinned(pkg_dir)
     report = Report(package=pkg.id, digest=pkg.digest, problems=structural(pkg))
@@ -253,8 +266,20 @@ def run(
                 break
             started = clock()
             resp = receiver.invoke(f"conform-{pkg.digest[7:19]}-{case['id']}-{rep}", request)
+            for wait in RETRY_WAITS:  # rate limits and overload are not the model's answer: wait and ask again
+                if resp.status not in RETRYABLE:
+                    break
+                sleep(wait)
+                resp = receiver.invoke(f"conform-{pkg.digest[7:19]}-{case['id']}-{rep}-w{wait}", request)
             report.spent_usd_micros += int(resp.cost_usd_micros)
-            text, returned = models.anthropic_text(resp.body) if resp.status == 200 else ("", None)
+            if resp.status != 200:
+                # The provider refused the call (rate limit, credit, auth, overload). Nothing was measured, so the
+                # run stops as incomplete instead of grading an empty reply as the package's failure (2026-12-08).
+                report.incomplete = (
+                    f"provider answered HTTP {resp.status} on {case['id']} repeat {rep}: {_provider_error(resp.body)}"
+                )
+                break
+            text, returned = models.anthropic_text(resp.body)
             obj, _errors = prompting.check_reply(text, contract["result_schema"])
             ok, why = grade(predicate, case["expect"], obj)
             usable = scripted or returned == route.model

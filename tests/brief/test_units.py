@@ -219,3 +219,46 @@ def test_conform_stopped_by_spend_cap_is_incomplete_not_structural() -> None:
     )
     assert report.problems == [] and report.incomplete and not report.passed
     assert report.status().startswith("INCOMPLETE") and 0 < len(report.rows) < report.planned_runs
+
+
+class _Refusing:
+    """Wraps a scripted model: the first ``fail`` calls get ``status`` with a provider error body."""
+
+    def __init__(self, inner: MockMessages, status: int, fail: int) -> None:
+        self.inner, self.status, self.fail, self.calls = inner, status, fail, 0
+        self.name, self.destination, self.effects = inner.name, inner.destination, inner.effects
+        self.dedup, self.price = inner.dedup, inner.price
+
+    def invoke(self, effect_id: str, request: bytes) -> Any:
+        from intelligence_harness.providers.base import Response
+
+        self.calls += 1
+        if self.calls <= self.fail:
+            err = {"type": "error", "error": {"type": "rate_limit_error", "message": "slow down"}}
+            return Response(status=self.status, body=json.dumps(err).encode(), cost_usd_micros=0, usage={})
+        return self.inner.invoke(effect_id, request)
+
+
+def test_conform_provider_error_stops_as_incomplete() -> None:
+    """Live run 2026-12-08: provider errors were graded as invalid replies. Now the run stops and says why."""
+    reply: dict[str, Any] = {"kind": "abstain", "quotes": [], "reason": "r"}
+    refusing = _Refusing(_scripted(reply), 400, fail=10_000)
+    report = conform.run(
+        catalogue_dir() / "agentigence" / "passage-locator",
+        receiver=refusing,
+        k=3,
+        scripted=True,
+        sleep=lambda _s: None,
+    )
+    assert report.rows == [] and report.incomplete and "HTTP 400" in report.incomplete
+    assert "rate_limit_error: slow down" in report.incomplete and refusing.calls == 1
+
+
+def test_conform_rate_limit_is_retried() -> None:
+    reply: dict[str, Any] = {"kind": "abstain", "quotes": [], "reason": "r"}
+    waits: list[float] = []
+    refusing = _Refusing(_scripted(reply), 429, fail=2)
+    report = conform.run(
+        catalogue_dir() / "agentigence" / "passage-locator", receiver=refusing, k=1, scripted=True, sleep=waits.append
+    )
+    assert waits == [5.0, 20.0] and report.incomplete is None and len(report.rows) == 12
