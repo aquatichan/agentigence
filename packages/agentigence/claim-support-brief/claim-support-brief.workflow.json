@@ -33,7 +33,7 @@
    "package": {
     "id": "agentigence/source-check",
     "version": "0.1.0",
-    "digest": "sha256:9baa2ca545cb3c150c56242ed0b60e7263851c1bf95d3ff507c80496fca8cfaf"
+    "digest": "sha256:832ec366419a6702bd484f367fe90af5016cee5b74dd2fc792258faf6bbe67f1"
    }
   },
   {
@@ -106,7 +106,7 @@
    "package": {
     "id": "agentigence/locator-unit-check",
     "version": "0.1.0",
-    "digest": "sha256:632bd181513a75a23f59152c20294b04994ccd6a79ce483cfc1e600867296340"
+    "digest": "sha256:cf06df8648cb122d6fe87334ac1012dce752a62dd5749934cc6c9341941e690e"
    }
   },
   {

@@ -121,11 +121,13 @@ def test_meaning_fixtures_structure(name: str) -> None:
 _PROBE = """
 import json, sys
 from intelligence_harness.catalogue import module_closure, policies_digest
+from intelligence_harness.checks import first_party_allowlist
 from intelligence_harness.core.canonical import canonical_json, sha256_bytes
 print(json.dumps({
     "closure": sha256_bytes(canonical_json(module_closure("intelligence_harness.checks.locator"))),
     "modules": sorted(module_closure("intelligence_harness.checks.locator")),
     "policies": policies_digest(),
+    "allowlist": first_party_allowlist(),
     "origin": __import__("intelligence_harness").__file__,
 }))
 """
@@ -157,6 +159,22 @@ def test_package_digest_covers_imported_code(tmp_path: Path) -> None:
     after = _probe(src)
     assert after["closure"] != before["closure"]
     assert after["policies"] == before["policies"]
+    # the checker allowlist (what R2 is computed against) moves too (review M4)
+    allow_before, allow_after = before["allowlist"], after["allowlist"]
+    assert isinstance(allow_before, dict) and isinstance(allow_after, dict)
+    assert allow_after["agentigence/locator-match"] != allow_before["agentigence/locator-match"]
+
+
+def test_editing_level_code_moves_every_checker_pin(tmp_path: Path) -> None:
+    """Review M4: the code that turns check records into R-levels is pinned with every checker."""
+    src = tmp_path / "src"
+    shutil.copytree(ROOT / "src" / "intelligence_harness", src / "intelligence_harness")
+    before = _probe(src)["allowlist"]
+    levels = src / "intelligence_harness" / "ledger" / "levels.py"
+    levels.write_text(levels.read_text() + "\n# edited\n")
+    after = _probe(src)["allowlist"]
+    assert isinstance(before, dict) and isinstance(after, dict)
+    assert all(after[k] != before[k] for k in before)
 
 
 def test_edited_policy_needs_a_new_lock(tmp_path: Path) -> None:

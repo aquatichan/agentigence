@@ -1,1 +1,0 @@
-{"kind":"missing_input","lease_token":1,"locators":[],"proposed_obligations":[],"result":{"claim_ref":"claim_01M9BJTY31FE8NT8F6DF7N1XPP@1","reason":"no cited source could be read","source_ids":["B"],"sources":{"B":"refused: no grant for read_source on http.fetch"}},"task_id":"task_01M9BJTY35R2XJTHACZRQ3MJRC"}

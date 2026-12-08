@@ -7,7 +7,7 @@ figures in `bundle.json` are the scripted model's pretend prices.
 Check it, offline and without credentials:
 
 ```
-uv run ih bundle verify examples/bundles/claim-support-brief-scripted --trust WDEMK3G9oSelj2LL2ziZc+KpUxuLXcf+qMsMo49Ex74=
+uv run ih bundle verify examples/bundles/claim-support-brief-scripted --trust cR1koOtPs8/A/C3QsTl6OTdFRM3c/HcJt82tAwah4Nc=
 ```
 
 The same public key is in `claim-support-brief-scripted.pub`. The private key was made for this one export and

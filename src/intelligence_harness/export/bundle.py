@@ -67,6 +67,41 @@ def _quotes_any(text: str, shingles: set[str]) -> bool:
     return any(t[i : i + SHINGLE] in shingles for i in range(0, max(len(t) - SHINGLE + 1, 0)))
 
 
+def _strings(value: Any) -> Iterable[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, Mapping):
+        for k, v in value.items():
+            yield str(k)
+            yield from _strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _strings(v)
+
+
+def _texts(path: str, blob: bytes) -> list[str]:
+    """The text of a file as written, and for JSON files also its decoded string values (escapes undone)."""
+    out = [blob.decode("utf-8", "replace")]
+    if path.endswith((".json", ".jsonl")):
+        for line in blob.splitlines() if path.endswith(".jsonl") else [blob]:
+            try:
+                out.append("\n".join(_strings(json.loads(line))))
+            except ValueError:
+                continue
+    return out
+
+
+def _leak_check(files: Mapping[str, bytes], never: set[str], read: Callable[[str], bytes]) -> None:
+    """H10 failure condition: no never_export bytes, verbatim or as a 40-character quote, in any file written."""
+    if not never:
+        return
+    raw = [read(d) for d in sorted(never)]
+    shingles = set().union(*(_shingles(r.decode("utf-8", "replace")) for r in raw))
+    for path, blob in files.items():
+        if any(r and r in blob for r in raw) or any(_quotes_any(t, shingles) for t in _texts(path, blob)):
+            raise ExportError(f"{path} quotes a never_export source; this run cannot be exported without disclosing it")
+
+
 class _Collector:
     """Artifacts of one run and the export class of each (ADR-030 §3)."""
 
@@ -146,6 +181,32 @@ def _never(conn: Any, kinds: Mapping[str, str], declared: Iterable[str]) -> set[
     return never
 
 
+def _derived_records(snap: LedgerSnapshot, never: set[str]) -> list[str]:
+    """Ledger records that cite, quote or summarise a never_export source (review B1, ADR-030 §3)."""
+    if not never:
+        return []
+    ids = {sid for sid, src in snap.sources.items() if src.content_digest in never}
+    grew = True
+    while grew:  # extracted text sources point at their parent source
+        grew = False
+        for sid, src in snap.sources.items():
+            if sid not in ids and src.retrieval_kind == "extraction" and src.retrieval_ref in ids:
+                ids.add(sid)
+                grew = True
+
+    def touches(locs: Iterable[Any]) -> bool:
+        return any(loc.source_id in ids or loc.content_digest in never for loc in locs)
+
+    out = [
+        c.ref
+        for c in snap.claims
+        if touches(e.locator for e in c.evidence) or any(d.digest in never for d in c.depends_on)
+    ]
+    out += [o.objection_id for o in snap.objections if touches(o.evidence)]
+    out += [r.review_id for r in snap.reviews if set(r.subject_digests) & never or set(r.subject_ids) & ids]
+    return out
+
+
 def _class(
     conn: Any, digest: str, kind: str, *, include_sources: bool, never: set[str], tainted: bool, sources_input: str
 ) -> str:
@@ -166,22 +227,17 @@ def _class(
     return INCLUDED
 
 
-def _spend(conn: Any, run_id: str) -> dict[str, float]:
-    row = conn.execute(
-        "SELECT"
-        " COALESCE(SUM(CASE WHEN a.state = 'SETTLED' THEN a.settled_usd_micros ELSE 0 END), 0) AS settled,"
-        " COALESCE(SUM(CASE WHEN a.state IN ('RESERVED','DISPATCHED','UNCERTAIN','ACKNOWLEDGED')"
-        "   THEN a.reservation_usd_micros ELSE 0 END), 0) AS held,"
-        " COALESCE(SUM(CASE WHEN a.state IN ('UNRESOLVABLE','ABANDONED')"
-        "   THEN a.reservation_usd_micros ELSE 0 END), 0) AS unresolvable"
-        " FROM attempts a JOIN tasks t ON t.task_id = a.task_id WHERE t.run_id = ?",
-        (run_id,),
-    ).fetchone()
-    return {
-        "settled_usd": int(row["settled"]) / 1e6,
-        "held_usd": int(row["held"]) / 1e6,
-        "unresolvable_charged_usd": int(row["unresolvable"]) / 1e6,
-    }
+def spend_of(attempts: Iterable[Mapping[str, Any]]) -> dict[str, float]:
+    """The manifest's spend, from the attempt rows (the verifier recomputes it from ledger/attempts.jsonl)."""
+    settled = held = unresolvable = 0
+    for a in attempts:
+        if a["state"] == "SETTLED":
+            settled += int(a["settled_usd_micros"] or 0)
+        elif a["state"] in ("RESERVED", "DISPATCHED", "UNCERTAIN", "ACKNOWLEDGED"):
+            held += int(a["reservation_usd_micros"] or 0)
+        elif a["state"] in ("UNRESOLVABLE", "ABANDONED"):
+            unresolvable += int(a["reservation_usd_micros"] or 0)
+    return {"settled_usd": settled / 1e6, "held_usd": held / 1e6, "unresolvable_charged_usd": unresolvable / 1e6}
 
 
 def _ended_at(conn: Any, run_id: str) -> str | None:
@@ -217,13 +273,17 @@ def _notice(
     lines = ["# What this bundle proves", "", f"- {LIMIT_BROKERED}"]
     if signed:
         lines.append(
-            "- The checkpoint is signed. The signature means only that someone holding the private key signed this"
-            " event log head and files list. Nothing here protects, rotates or revokes keys."
+            "- The checkpoint is signed. The signature covers bundle.json, which lists every file with its digest."
+            " It means only that someone holding the private key signed it. Nothing here protects, rotates or"
+            " revokes keys."
         )
     else:
         lines.append(
             "- The bundle is not signed. `ih bundle verify` can show that its files, events, ledger and R-levels"
             " agree with each other. Anyone can rebuild a consistent bundle, so it shows nothing about who made it."
+            " Three things are tied to nothing but their own digest, so in an unsigned bundle they can be edited"
+            " freely: report/brief.md (brief.json is re-checked, the markdown is not re-rendered), this NOTICE.md,"
+            " and the settled amounts in ledger/attempts.jsonl."
         )
     lines.append(f"- Final state of the run: {final_state}.")
     if incomplete:
@@ -294,6 +354,12 @@ def export_bundle(
     kinds = _Collector(ctrl, ledger, run_id).collect(skip=(run["workflow_digest"], run["lock_digest"]))
     never = _never(conn, kinds, never_export)
     tainted = bool(never)
+    derived = _derived_records(snap, never)
+    if derived:
+        raise ExportError(
+            "the ledger holds records derived from a never_export source (" + ", ".join(derived[:5]) + "): check"
+            " results, objections and reviews quote or summarise it, and v0.1 has no redacted ledger view"
+        )
     if tainted and allowed:
         allowed = False
         reasons = (*reasons, "the run read a never_export source, and the report quotes its sources")
@@ -343,21 +409,6 @@ def export_bundle(
             put("report/brief.json", canonical_json(doc))
             put("report/brief.md", md.encode("utf-8"))
 
-    # Pin the ledger to the chain, then read the chain. Nothing after this point writes to the run.
-    with ctrl._txn() as tx:
-        events.append(
-            tx,
-            run_id=run_id,
-            type=PIN_EVENT,
-            actor="controller",
-            subject_id=run_id,
-            reason="ledger snapshot exported in a bundle",
-            payload={"snapshot_digest": sha256_bytes(snap_bytes)},
-        )
-    records = events.list_events(conn, run_id)
-    put("events.jsonl", _jsonl(r.to_json() for r in records))
-    head = records[-1].hash
-
     incomplete = [
         str(r["task_id"])
         for r in conn.execute(
@@ -367,18 +418,11 @@ def export_bundle(
     ]
     put("NOTICE.md", _notice(state, () if allowed else reasons, withheld, key is not None, incomplete).encode("utf-8"))
 
-    # Failure condition (H10 §9): no never_export bytes may reach an included file, verbatim or as a quote.
-    if never:
-        texts = set().union(*(_shingles(ctrl.artifacts.read(d).decode("utf-8", "replace")) for d in never))
-        raw = [ctrl.artifacts.read(d) for d in never]
-        for path, blob in files.items():
-            if any(r and r in blob for r in raw) or _quotes_any(blob.decode("utf-8", "replace"), texts):
-                raise ExportError(
-                    f"{path} quotes a never_export source; this run cannot be exported without disclosing it"
-                )
-
+    # Every refusal check runs before the pin, so a refused export writes nothing to the run (review m7). The pin
+    # event carries only a digest, so scanning the events read now covers the events written.
+    pre = events.list_events(conn, run_id)
+    _leak_check({**files, "events.jsonl": _jsonl(r.to_json() for r in pre)}, never, ctrl.artifacts.read)
     current = [c for c in snap.claims if c.status == "current"]
-    entries.sort(key=lambda e: e["path"])
     workflow = json.loads(wf_bytes)
     manifest: dict[str, Any] = {
         "schema_version": "0.1",
@@ -388,10 +432,10 @@ def export_bundle(
         "lock_digest": run["lock_digest"],
         "started_at": run["created_at"],
         "final_state": state,
-        "files": entries,
-        "event_log_head": head,
-        "checkpoint_signature": signing.sign(key, signing.checkpoint(head, entries)) if key is not None else None,
-        "spend": _spend(conn, run_id),
+        "files": [],
+        "event_log_head": pre[-1].hash,
+        "checkpoint_signature": None,
+        "spend": spend_of([{k: a[k] for k in a.keys()} for a in attempts]),  # noqa: SIM118 (sqlite3.Row)
         "claims_by_level": dict(sorted(Counter(c.reproduction_level for c in current).items())),
         "open_objections": sum(1 for o in snap.objections if o.status == "open"),
         "not_checked": sorted(c.ref for c in current if c.support_status == "not_checked"),
@@ -402,9 +446,29 @@ def export_bundle(
         manifest["ended_at"] = ended
     from intelligence_harness.core import schemas
 
-    problems = schemas.errors("run-bundle", manifest)
+    problems = schemas.errors("run-bundle", {**manifest, "files": entries})
     if problems:
         raise ExportError("bundle.json is not valid: " + "; ".join(problems))
+
+    # Pin the ledger to the chain, then read the chain up to this export's own pin: a concurrent export's later
+    # pin must not end up in this bundle (review m7).
+    with ctrl._txn() as tx:
+        pin = events.append(
+            tx,
+            run_id=run_id,
+            type=PIN_EVENT,
+            actor="controller",
+            subject_id=run_id,
+            reason="ledger snapshot exported in a bundle",
+            payload={"snapshot_digest": sha256_bytes(snap_bytes)},
+        )
+    records = [r for r in events.list_events(conn, run_id) if r.seq <= pin.seq]
+    put("events.jsonl", _jsonl(r.to_json() for r in records))
+    entries.sort(key=lambda e: e["path"])
+    manifest["files"] = entries
+    manifest["event_log_head"] = records[-1].hash
+    if key is not None:  # the signature covers the whole manifest but itself (review B2)
+        manifest["checkpoint_signature"] = signing.sign(key, signing.checkpoint(manifest))
 
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=f".{out.name}-", dir=out.parent))

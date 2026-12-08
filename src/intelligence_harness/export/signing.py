@@ -1,12 +1,13 @@
 """Checkpoint signing for run bundles (ADR-030 §5).
 
-A signature covers ``canonical_json({"event_log_head": ..., "files": [...]})``. It means only that someone holding
-the private key signed this checkpoint. Nothing here protects, rotates or revokes keys.
+A signature covers ``canonical_json`` of ``bundle.json`` without its ``checkpoint_signature`` field. It means
+only that someone holding the private key signed this checkpoint. Nothing here protects, rotates or revokes keys.
 """
 
 from __future__ import annotations
 
 import base64
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -15,8 +16,6 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from intelligence_harness.core.canonical import canonical_json
-
 PREFIX = "ed25519"
 
 
@@ -24,8 +23,13 @@ class SignatureError(ValueError):
     pass
 
 
-def checkpoint(event_log_head: str, files: list[dict[str, Any]]) -> bytes:
-    return canonical_json({"event_log_head": event_log_head, "files": files})
+def checkpoint(manifest: dict[str, Any]) -> bytes:
+    """What is signed: the whole of ``bundle.json`` except the signature (review B2). It holds event_log_head and
+    the files list with every digest, so it binds the events, the ledger and the artifacts too."""
+    body = {k: v for k, v in manifest.items() if k != "checkpoint_signature"}
+    # canonical_json refuses floats, and the spend figures are floats: sorted keys and repr floats, which
+    # round-trip exactly through any JSON parser, make the same bytes on both sides.
+    return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
 
 
 def generate(path: Path) -> str:

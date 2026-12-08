@@ -1,7 +1,7 @@
 # What this bundle proves
 
 - Completeness holds for brokered inputs only. A model's parametric knowledge is an undeclared read and cannot be tracked (docs/01 §8).
-- The checkpoint is signed. The signature means only that someone holding the private key signed this event log head and files list. Nothing here protects, rotates or revokes keys.
+- The checkpoint is signed. The signature covers bundle.json, which lists every file with its digest. It means only that someone holding the private key signed it. Nothing here protects, rotates or revokes keys.
 - Final state of the run: COMPLETED.
 
 ## Withheld files

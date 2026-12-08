@@ -86,7 +86,7 @@ FIRST_PARTY = "intelligence_harness"
 
 
 def _imports(module: str, path: Path) -> set[str]:
-    """First-party modules ``module`` imports, read from its source (never by importing it)."""
+    """First-party modules ``module`` imports, read from its source (the module itself is not imported)."""
     tree = ast.parse(path.read_bytes(), filename=str(path))
     package = module if path.name == "__init__.py" else module.rpartition(".")[0]
     out: set[str] = set()
@@ -108,8 +108,9 @@ def _imports(module: str, path: Path) -> set[str]:
 def module_closure(entry: str) -> dict[str, str]:
     """``{module: sha256}`` for ``entry`` and every first-party module in its import closure (ADR-030 §9).
 
-    Names that are not modules (``from pkg import function``) are skipped. Parent packages' ``__init__`` files
-    are included, because importing a submodule runs them.
+    Imports are read from source, not executed, but ``find_spec`` on a dotted name imports its parent packages
+    (so their ``__init__`` runs). Names that are not modules (``from pkg import function``) are skipped. Parent
+    packages' ``__init__`` files are included, because importing a submodule runs them.
     """
     seen: dict[str, str] = {}
     todo = [entry]

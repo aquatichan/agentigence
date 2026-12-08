@@ -34,14 +34,38 @@ class Verdict:
         return not self.problems
 
 
-def _read_jsonl(data: bytes) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in data.splitlines() if line.strip()]
+class _BadLine(ValueError):
+    pass
+
+
+def _read_jsonl(data: bytes, name: str = "file") -> list[dict[str, Any]]:
+    out = []
+    for i, line in enumerate(data.splitlines()):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError as exc:
+            raise _BadLine(f"{name} line {i + 1} is not JSON") from exc
+        if not isinstance(row, dict):
+            raise _BadLine(f"{name} line {i + 1} is not a JSON object")
+        out.append(row)
+    return out
+
+
+def _jsonl_or_problem(data: bytes, name: str, v: Verdict) -> list[dict[str, Any]] | None:
+    try:
+        return _read_jsonl(data, name)
+    except _BadLine as exc:
+        v.problems.append(str(exc))
+        return None
 
 
 def _events(data: bytes, run_id: str, v: Verdict) -> list[EventRecord]:
     out: list[EventRecord] = []
     prev: str | None = None
-    for i, raw in enumerate(_read_jsonl(data)):
+    rows = _jsonl_or_problem(data, "events.jsonl", v)
+    for i, raw in enumerate(rows or []):
         try:
             rec = EventRecord(**raw)
             expected = compute_hash(rec.prev_hash, rec.hashed_fields())
@@ -130,7 +154,7 @@ def verify_bundle(root: Path, *, trust: str | None = None) -> Verdict:
     sig = manifest.get("checkpoint_signature")
     if sig:
         try:
-            v.signer = signing.verify(sig, signing.checkpoint(manifest["event_log_head"], manifest["files"]))
+            v.signer = signing.verify(sig, signing.checkpoint(manifest))
         except signing.SignatureError as exc:
             v.problems.append(str(exc))
         else:
@@ -160,7 +184,9 @@ def verify_bundle(root: Path, *, trust: str | None = None) -> Verdict:
     if canonical_json(data) != snap_bytes:
         v.problems.append("ledger/snapshot.json is not in canonical form")
     for kind in LEDGER_FILES:
-        rows = _read_jsonl(blobs.get(f"ledger/{kind}.jsonl", b""))
+        rows = _jsonl_or_problem(blobs.get(f"ledger/{kind}.jsonl", b""), f"ledger/{kind}.jsonl", v)
+        if rows is None:
+            continue
         expected = data[kind] if kind != "sources" else [data["sources"][k] for k in sorted(data["sources"])]
         if rows != expected:
             v.problems.append(f"ledger/{kind}.jsonl does not match the snapshot")
@@ -217,7 +243,77 @@ def verify_bundle(root: Path, *, trust: str | None = None) -> Verdict:
         _check_report(blobs, snap, allow, v)
     elif "report/brief.md" in blobs:
         v.problems.append("report/brief.md is present without report/brief.json, so it cannot be checked")
+
+    # 9. Every summary field of bundle.json is recomputed from the events, the ledger and the attempts (review B2).
+    attempts = _jsonl_or_problem(blobs.get("ledger/attempts.jsonl", b""), "ledger/attempts.jsonl", v)
+    if attempts is not None:
+        _check_attempts(attempts, evs, v)
+        _check_summary(manifest, evs, snap, attempts, v)
     return v
+
+
+def _check_attempts(rows: list[dict[str, Any]], evs: list[EventRecord], v: Verdict) -> None:
+    """Each attempt row agrees with its events: same set of attempts, state, effect and reservation (review M3).
+
+    Settled amounts are in no event, so they are checked only by the file's digest and, if signed, the signature."""
+    reserved = {e.subject_id: e.payload for e in evs if e.type == "effect.reserved"}
+    state: dict[str, str] = {}
+    for e in evs:
+        if e.type == "attempt.transition" and e.to_state:
+            state[e.subject_id] = e.to_state
+    ids = {str(r.get("attempt_id")) for r in rows}
+    for missing in sorted(set(reserved) - ids):
+        v.problems.append(f"attempt {missing} has events but no row in ledger/attempts.jsonl")
+    for r in rows:
+        aid = str(r.get("attempt_id"))
+        if aid not in reserved:
+            v.problems.append(f"ledger/attempts.jsonl: {aid} has no effect.reserved event")
+            continue
+        pay = reserved[aid]
+        if r.get("effect_id") != pay.get("effect_id") or r.get("reservation_usd_micros") != pay.get(
+            "reservation_usd_micros"
+        ):
+            v.problems.append(f"ledger/attempts.jsonl: {aid} does not match its effect.reserved event")
+        if r.get("state") != state.get(aid, "RESERVED"):
+            v.problems.append(f"ledger/attempts.jsonl: {aid} is {r.get('state')}, its events say {state.get(aid)}")
+
+
+def _check_summary(
+    m: dict[str, Any], evs: list[EventRecord], snap: LedgerSnapshot, attempts: list[dict[str, Any]], v: Verdict
+) -> None:
+    from .bundle import FINAL_STATES, spend_of
+
+    def differ(name: str, stated: Any, actual: Any) -> None:
+        if stated != actual:
+            v.problems.append(f"bundle.json {name} is {stated!r}; the bundle's records give {actual!r}")
+
+    created = next((e for e in evs if e.type == "run.created"), None)
+    if created is not None:
+        differ("mode", m["mode"], created.payload.get("mode"))
+        differ("started_at", m["started_at"], created.at)
+        differ("workflow", f"{m['workflow']['id']}@{m['workflow']['version']}", created.payload.get("workflow_id"))
+    runs = [e for e in evs if e.type == "run.transition" and e.to_state]
+    final = runs[-1] if runs else None
+    differ("final_state", m["final_state"], final.to_state if final else None)
+    if final is not None and final.to_state in FINAL_STATES:
+        differ("ended_at", m.get("ended_at"), final.at)
+    task_state: dict[str, str | None] = {}
+    for e in evs:
+        if e.type == "task.created" or (e.type == "task.transition" and e.to_state):
+            task_state[e.subject_id] = e.to_state
+    differ(
+        "incomplete_tasks",
+        m["incomplete_tasks"],
+        sorted(t for t, st in task_state.items() if st not in ("COMPLETED", "SKIPPED")),
+    )
+    current = [c for c in snap.claims if c.status == "current"]
+    levels: dict[str, int] = {}
+    for c in current:
+        levels[c.reproduction_level] = levels.get(c.reproduction_level, 0) + 1
+    differ("claims_by_level", m["claims_by_level"], dict(sorted(levels.items())))
+    differ("not_checked", m["not_checked"], sorted(c.ref for c in current if c.support_status == "not_checked"))
+    differ("open_objections", m["open_objections"], sum(1 for o in snap.objections if o.status == "open"))
+    differ("spend", m["spend"], spend_of(attempts))
 
 
 def _lock_pins(lock: bytes | None, v: Verdict) -> set[str]:

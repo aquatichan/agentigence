@@ -5,25 +5,33 @@ from __future__ import annotations
 import json
 from importlib import resources
 from importlib.util import find_spec
-from pathlib import Path
 
-from intelligence_harness.core.canonical import digest, sha256_bytes
+from intelligence_harness.core.canonical import canonical_json, digest, sha256_bytes
 
 _PACKAGES = ("locator-match", "numeric-unit-edition", "source-existence")
 
 
-def _entry_bytes(module: str) -> bytes:
-    spec = find_spec(module)
-    if spec is None or spec.origin is None:
+# The code that turns check records into R-levels and support statuses; it is pinned with every checker.
+LEVEL_CODE = ("intelligence_harness.ledger.levels", "intelligence_harness.ledger.support")
+
+
+def _code(module: str) -> dict[str, str]:
+    from intelligence_harness.catalogue import module_closure
+
+    if find_spec(module) is None:
         raise RuntimeError(f"checker entry {module} not found")
-    return Path(spec.origin).read_bytes()
+    out: dict[str, str] = {}
+    for m in (module, *LEVEL_CODE):
+        out.update(module_closure(m))
+    return dict(sorted(out.items()))
 
 
 def package_digest(manifest: dict[str, object]) -> str:
-    """Digest of the manifest and the code it runs: editing a checker revokes R2 (ADR-024 §7)."""
+    """Digest of the manifest and the code it runs: the entry's first-party import closure and the level code.
+    Editing any of it changes the allowlist and revokes R2 (ADR-024 §7, ADR-030 §9, review M4)."""
     execution = manifest["execution"]
     assert isinstance(execution, dict)
-    return digest({"manifest": manifest, "entry": sha256_bytes(_entry_bytes(str(execution["entry"])))})
+    return digest({"manifest": manifest, "code": sha256_bytes(canonical_json(_code(str(execution["entry"]))))})
 
 
 def first_party_allowlist() -> dict[str, str]:

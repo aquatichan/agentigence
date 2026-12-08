@@ -124,10 +124,33 @@ class BriefRuntime:
         out = {sha256_bytes(e.data) for e in entries if e.data is not None}
         bound = state.bound_sources(self.ctrl.conn, run_id)
         ids = {i for e in entries if e.key in bound for i in (bound[e.key].source_id, bound[e.key].text_source_id) if i}
+        conn = self.ctrl.conn
         for sid in sorted(ids):
-            row = self.ctrl.conn.execute("SELECT content_digest FROM sources WHERE source_id = ?", (sid,)).fetchone()
+            row = conn.execute("SELECT content_digest FROM sources WHERE source_id = ?", (sid,)).fetchone()
             if row is not None:
                 out.add(str(row["content_digest"]))
+        # A source registered but never bound (refused at binding, or the run stopped first) is found by its
+        # identifier (review M5).
+        names = {e.identifier for e in entries}
+        for row in conn.execute("SELECT identifier, content_digest FROM sources WHERE run_id = ?", (run_id,)):
+            if row["identifier"] in names:
+                out.add(str(row["content_digest"]))
+        if any(e.url for e in entries):
+            # A fetch whose bytes never became a source record names no identifier we can read (request bodies
+            # are not stored). Fail closed: every fetched response that is not a known other source is withheld.
+            others = {
+                str(r["content_digest"])
+                for r in conn.execute("SELECT identifier, content_digest FROM sources WHERE run_id = ?", (run_id,))
+                if r["identifier"] not in names
+            }
+            for r in conn.execute(
+                "SELECT a.response_artifact FROM attempts a JOIN tasks t ON t.task_id = a.task_id"
+                " JOIN grants g ON g.grant_id = a.grant_id WHERE t.run_id = ? AND g.effect != 'model_call'"
+                " AND a.response_artifact IS NOT NULL",
+                (run_id,),
+            ):
+                if r["response_artifact"] not in others:
+                    out.add(str(r["response_artifact"]))
         return out
 
     def export(self, run_id: str, out: Path, *, include_sources: bool = False, signing_key: Path | None = None) -> Any:

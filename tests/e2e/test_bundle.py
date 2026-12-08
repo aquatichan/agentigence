@@ -81,9 +81,9 @@ def _reseal(root: Path, key: Path | None = None) -> None:
         if e["export"] == "included" and not e["path"].startswith("artifacts/"):
             e["digest"] = sha256_bytes((root / e["path"]).read_bytes())
     m["event_log_head"] = prev
-    m["checkpoint_signature"] = (
-        signing.sign(signing.load_private(key), signing.checkpoint(prev or "", m["files"])) if key else None
-    )
+    m["checkpoint_signature"] = None
+    if key:
+        m["checkpoint_signature"] = signing.sign(signing.load_private(key), signing.checkpoint(m))
     _write_manifest(root, m)
 
 
@@ -217,7 +217,8 @@ def test_inflated_level_is_caught_after_a_careful_forgery(bundle: Path) -> None:
     _edit_snapshot(bundle, inflate)
     _reseal(bundle)
     problems = verify_bundle(bundle).problems
-    assert problems and all("recomputed R0" in p or "report" in p for p in problems), problems
+    assert any("recomputed R0" in p for p in problems), problems
+    assert all("recomputed R0" in p or "report" in p or "claims_by_level" in p for p in problems), problems
 
 
 def test_ledger_not_matching_the_pin_fails(bundle: Path) -> None:
@@ -279,50 +280,90 @@ def test_key_generate_refuses_to_overwrite(tmp_path: Path) -> None:
 # ---------------------------------------------------------------- T-BUN-4: never_export
 
 
-def _never_sources() -> bytes:
+SECRET_C = (
+    'Board minute (confidential): the "ZEBRAQUOKKA" line of 7731 thousand was approved on "Tuesday",\n'
+    "not Monday, after the vote of the finance committee.\n"
+)
+
+
+def _sources_with(never_key: str | None, extra_secret: bool = True) -> bytes:
+    """The scenario's sources, plus an uncited file source C; ``never_key`` is marked never_export."""
     doc = json.loads(scenario.sources())
-    doc["sources"][0]["retention"] = "never_export"
+    if extra_secret:
+        doc["sources"].append(
+            {
+                "key": "C",
+                "title": "Board minute",
+                "file": {
+                    "name": "minute.txt",
+                    "media_type": "text/plain",
+                    "content_b64": base64.b64encode(SECRET_C.encode()).decode(),
+                },
+            }
+        )
+    for src in doc["sources"]:
+        if src["key"] == never_key:
+            src["retention"] = "never_export"
     return json.dumps(doc).encode()
+
+
+def _all_bytes(root: Path) -> list[tuple[Path, bytes]]:
+    return [(f, f.read_bytes()) for f in root.rglob("*") if f.is_file()]
 
 
 def test_never_export_source_is_absent(tmp_path: Path) -> None:
     """T-BUN-4: a never_export source, and everything that may quote it, leaves only as a private reference."""
     with BriefRuntime(tmp_path / "p", [scenario.mock()]) as rt:
-        run_id = _finish(rt, _never_sources())
+        run_id = _finish(rt, _sources_with("C"))
         never = rt.never_export(run_id)
-        assert never
+        assert sha256_bytes(SECRET_C.encode()) in never
         res = rt.export(run_id, tmp_path / "b", include_sources=True)  # even when sources are asked for
     root = tmp_path / "b"
     assert not res.report_included and any("never_export" in r for r in res.reasons)
-    m = _manifest(root)
-    listed = {e["path"]: e for e in m["files"]}
+    listed = {e["path"]: e for e in _manifest(root)["files"]}
     for d in never:
         entry = listed[f"artifacts/{d.removeprefix('sha256:')}"]
         assert entry["export"] == PRIVATE and not (root / entry["path"]).exists()
-    secret = scenario.SOURCE_A.encode()
-    for f in root.rglob("*"):
-        if f.is_file():
-            blob = f.read_bytes()
-            assert secret not in blob
-            assert b"Of those adults, 34 percent said they cycled" not in blob, f
+    for f, blob in _all_bytes(root):
+        for token in (b"ZEBRAQUOKKA", b"7731", b"finance committee", b"Board minute (confidential)"):
+            assert token not in blob, (f, token)
     v = verify_bundle(root)
     assert v.ok, v.problems
     assert "report/brief.md" not in listed
 
 
-def test_never_export_quote_refuses_the_export(done: tuple[BriefRuntime, str], tmp_path: Path) -> None:
-    """The safety net: a file that would still quote never_export text stops the export, and nothing is written."""
-    rt, run_id = done
-    src = next(iter(rt.ledger.snapshot(run_id).sources.values()))
-    with pytest.raises(ExportError, match="quotes a never_export source"):
-        export_bundle(
-            rt.ctrl,
-            rt.ledger,
-            run_id,
-            tmp_path / "b",
-            never_export={src.content_digest},
-            extra_files={"notes.txt": scenario.SOURCE_A.encode()[:120]},
-        )
+def test_cited_never_export_source_refuses_the_export(tmp_path: Path) -> None:
+    """Review B1: checks, objections and reviews summarise a cited never_export source (its numbers, its quotes).
+    v0.1 has no redacted ledger view, so the export is refused, and the run is left as it was."""
+    with BriefRuntime(tmp_path / "p", [scenario.mock()]) as rt:
+        run_id = _finish(rt, _sources_with("A", extra_secret=False))
+        before = len(rt.ctrl.conn.execute("SELECT seq FROM events WHERE run_id = ?", (run_id,)).fetchall())
+        with pytest.raises(ExportError, match="derived from a never_export source"):
+            rt.export(run_id, tmp_path / "b")
+        after = len(rt.ctrl.conn.execute("SELECT seq FROM events WHERE run_id = ?", (run_id,)).fetchall())
+    assert after == before and not (tmp_path / "b").exists()
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+def test_never_export_quote_refuses_the_export(tmp_path: Path, as_json: bool) -> None:
+    """The safety net: a file that would still quote never_export text, raw or JSON-escaped, stops the export.
+    Nothing is written, not even the pin event (review m6, m7)."""
+    with BriefRuntime(tmp_path / "p", [scenario.mock()]) as rt:
+        run_id = _finish(rt, _sources_with("C"))
+        never = rt.never_export(run_id)
+        quote = SECRET_C[20:110]  # crosses the quotes and the newline
+        extra = json.dumps({"note": quote}).encode() if as_json else quote.encode()
+        n = len(rt.ctrl.conn.execute("SELECT seq FROM events WHERE run_id = ?", (run_id,)).fetchall())
+        with pytest.raises(ExportError, match="quotes a never_export source"):
+            export_bundle(
+                rt.ctrl,
+                rt.ledger,
+                run_id,
+                tmp_path / "b",
+                never_export=never,
+                extra_files={"notes.json" if as_json else "notes.txt": extra},
+            )
+        assert len(rt.ctrl.conn.execute("SELECT seq FROM events WHERE run_id = ?", (run_id,)).fetchall()) == n
     assert not (tmp_path / "b").exists()
     assert not [p for p in tmp_path.iterdir() if p.name.startswith(".b-")]
 
@@ -424,3 +465,105 @@ def test_committed_example_bundle_verifies() -> None:
     v = verify_bundle(root / "claim-support-brief-scripted", trust=pub)
     assert v.ok, v.problems
     assert pub in (root / "README.md").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------- review B2, M3, m8: summary fields and attempts
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("final_state", "PARTIAL"),
+        ("claims_by_level", {"R2": 3}),
+        ("not_checked", []),
+        ("open_objections", 0),
+        ("spend", {"settled_usd": 0.0, "held_usd": 0.0, "unresolvable_charged_usd": 0.0}),
+        ("incomplete_tasks", ["task_x"]),
+        ("mode", "replay"),
+        ("started_at", "2020-01-01T00:00:00Z"),
+        ("ended_at", "2020-01-01T00:00:00Z"),
+        ("workflow", {"id": "someone/else", "version": "9.9.9", "digest": None}),
+    ],
+)
+def test_forged_summary_field_fails(bundle: Path, field: str, value: Any) -> None:
+    m = _manifest(bundle)
+    if field == "workflow":
+        value = {**value, "digest": m["workflow"]["digest"]}
+    m[field] = value
+    _write_manifest(bundle, m)
+    problems = verify_bundle(bundle).problems
+    assert problems, field
+
+
+def test_signature_covers_the_whole_manifest(done: tuple[BriefRuntime, str], tmp_path: Path) -> None:
+    rt, run_id = done
+    key = tmp_path / "k.pem"
+    pub = signing.generate(key)
+    rt.export(run_id, tmp_path / "b", signing_key=key)
+    m = _manifest(tmp_path / "b")
+    m["spend"]["settled_usd"] = 0.0  # a field no event records; only the signature protects it
+    _write_manifest(tmp_path / "b", m)
+    problems = verify_bundle(tmp_path / "b", trust=pub).problems
+    assert any("signature does not verify" in p for p in problems)
+
+
+def test_attempt_rows_are_tied_to_events(bundle: Path) -> None:
+    path = bundle / "ledger/attempts.jsonl"
+    rows = [json.loads(x) for x in path.read_bytes().splitlines()]
+    rows[0]["state"] = "UNRESOLVABLE"
+    rows[1]["reservation_usd_micros"] = 1
+    path.write_bytes(b"".join(canonical_json(r) + b"\n" for r in rows))
+    _reseal(bundle)
+    problems = verify_bundle(bundle).problems
+    assert any("its events say" in p for p in problems)
+    assert any("does not match its effect.reserved" in p for p in problems)
+
+
+@pytest.mark.parametrize("victim", ["events.jsonl", "ledger/claims.jsonl", "ledger/attempts.jsonl"])
+def test_malformed_jsonl_is_reported_not_raised(bundle: Path, victim: str) -> None:
+    p = bundle / victim
+    p.write_bytes(p.read_bytes() + b"{not json\n")
+    _reseal(bundle) if victim != "events.jsonl" else None
+    m = _manifest(bundle)
+    next(e for e in m["files"] if e["path"] == victim)["digest"] = sha256_bytes(p.read_bytes())
+    _write_manifest(bundle, m)
+    v = verify_bundle(bundle)
+    assert any("is not JSON" in x for x in v.problems), v.problems
+
+
+def test_a_second_export_does_not_break_the_first(done: tuple[BriefRuntime, str], tmp_path: Path) -> None:
+    rt, run_id = done
+    rt.export(run_id, tmp_path / "one")
+    rt.export(run_id, tmp_path / "two")
+    assert verify_bundle(tmp_path / "one").ok and verify_bundle(tmp_path / "two").ok
+
+
+def test_unbound_fetch_of_a_never_export_url_is_withheld(tmp_path: Path) -> None:
+    """Review M5: bytes fetched for a never_export URL that never became a bound source (refused at binding, or
+    the run stopped first) are still withheld. Simulated by adding a fetch attempt with a response to the run."""
+    with BriefRuntime(tmp_path / "p", [scenario.mock()]) as rt:
+        run_id = _finish(rt, _sources_with("B", extra_secret=False))
+        conn = rt.ctrl.conn
+        model = conn.execute(
+            "SELECT a.* FROM attempts a JOIN tasks t ON t.task_id = a.task_id WHERE t.run_id = ? LIMIT 1", (run_id,)
+        ).fetchone()
+        grant = conn.execute("SELECT * FROM grants WHERE grant_id = ?", (model["grant_id"],)).fetchone()
+        fetched = b"Budget note (fetched): spending rose by 7731 thousand, the QUOKKAZEBRA line.\n" * 3
+        with rt.ctrl._txn() as tx:
+            digest = rt.ctrl.artifacts.put(tx, fetched, media_type="text/plain")
+            g = {k: grant[k] for k in grant.keys()}  # noqa: SIM118 (sqlite3.Row)
+            g.update(grant_id="grant_fetch_sim", effect="read_source")
+            tx.execute(f"INSERT INTO grants ({', '.join(g)}) VALUES ({', '.join('?' for _ in g)})", tuple(g.values()))
+            row = {k: model[k] for k in model.keys()}  # noqa: SIM118 (sqlite3.Row)
+            row.update(
+                attempt_id="attempt_fetch_sim",
+                grant_id="grant_fetch_sim",
+                response_artifact=digest,
+                effect_id="sha256:" + "f" * 64,
+            )
+            cols = ", ".join(row)
+            tx.execute(f"INSERT INTO attempts ({cols}) VALUES ({', '.join('?' for _ in row)})", tuple(row.values()))
+        assert digest in rt.never_export(run_id)
+        rt.export(run_id, tmp_path / "b", include_sources=True)
+    for f, blob in _all_bytes(tmp_path / "b"):
+        assert b"QUOKKAZEBRA" not in blob, f
