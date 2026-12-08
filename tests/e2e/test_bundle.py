@@ -325,7 +325,8 @@ def test_never_export_source_is_absent(tmp_path: Path) -> None:
         entry = listed[f"artifacts/{d.removeprefix('sha256:')}"]
         assert entry["export"] == PRIVATE and not (root / entry["path"]).exists()
     for f, blob in _all_bytes(root):
-        for token in (b"ZEBRAQUOKKA", b"7731", b"finance committee", b"Board minute (confidential)"):
+        # "7731" alone can occur in a hex digest or a ULID by chance (CI run 48147906478); search with its unit.
+        for token in (b"ZEBRAQUOKKA", b"7731 thousand", b"finance committee", b"Board minute (confidential)"):
             assert token not in blob, (f, token)
     v = verify_bundle(root)
     assert v.ok, v.problems
