@@ -203,3 +203,19 @@ def test_pkg_conform_cli_exit_codes(tmp_path: Path) -> None:
     (pkg / "fixtures" / "deterministic.json").unlink()
     bad = runner.invoke(app, ["pkg", "conform", str(pkg)])
     assert bad.exit_code == 1
+
+
+def test_conform_stopped_by_spend_cap_is_incomplete_not_structural() -> None:
+    """Live run on 2026-12-08: a cap hit mid-run was reported as "FAIL (structure)". It is incomplete instead."""
+    reply: dict[str, Any] = {"kind": "abstain", "quotes": [], "reason": "r"}
+    mock = _scripted(reply)
+    mock.cost_usd_micros = 100_000  # $0.10 a call, so a $1.50 cap stops the 36 planned runs part way
+    report = conform.run(
+        catalogue_dir() / "agentigence" / "passage-locator",
+        receiver=mock,
+        k=3,
+        max_usd=1.5,
+        scripted=True,
+    )
+    assert report.problems == [] and report.incomplete and not report.passed
+    assert report.status().startswith("INCOMPLETE") and 0 < len(report.rows) < report.planned_runs

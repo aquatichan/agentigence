@@ -263,6 +263,9 @@ def pkg_conform(
         report = conform.run(directory, receiver=receiver, k=k, max_usd=max_usd)
     for p in report.problems:
         typer.echo(f"problem: {p}", err=True)
+    for r in report.rows:  # every failed fixture run, with the grader's reason, so a failure can be read
+        if r["outcome"] != "success":
+            typer.echo(f"failed: {r['task_id']} ({r['group']}) repeat {r['repeat']}: {r['note']}", err=True)
     typer.echo(f"{report.package} {report.digest}: {report.status()}")
     if report.agreement is not None:
         typer.echo(
@@ -271,5 +274,5 @@ def pkg_conform(
         )
     if out is not None:
         out.write_text(json.dumps(conform.eval_result(report), indent=1) + "\n", encoding="utf-8")
-    if report.problems or (live and not report.passed):
+    if report.problems or report.incomplete or (live and not report.passed):
         raise typer.Exit(1)

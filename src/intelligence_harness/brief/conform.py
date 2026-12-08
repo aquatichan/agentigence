@@ -56,10 +56,12 @@ class Report:
     stability: float | None = None
     arm: str = "structural"
     spent_usd_micros: int = 0
+    incomplete: str | None = None  # set when the spend cap stopped the run before every fixture ran k times
+    planned_runs: int = 0
 
     @property
     def passed(self) -> bool:
-        if self.problems:
+        if self.problems or self.incomplete:
             return False
         if self.arm == "deterministic":
             return True
@@ -70,6 +72,8 @@ class Report:
     def status(self) -> str:
         if self.problems:
             return "FAIL (structure)"
+        if self.incomplete:
+            return f"INCOMPLETE, not conformance: {self.incomplete} ({len(self.rows)} of {self.planned_runs} runs done)"
         if self.arm == "structural":
             return "structure ok; meaning fixtures not run (no model)"
         if self.arm == "scripted":
@@ -234,14 +238,18 @@ def run(
     cases, _min, _p = _fixtures(pkg)
     system = prompting.system_prompt(pkg.prompt)
     outcomes: dict[str, list[bool]] = {}
+    report.planned_runs = len(cases) * k
     for case in cases:
+        if report.incomplete:
+            break
         task = {**case["task"], "role_id": role, "predicate": predicate, "result_schema": contract["result_schema"]}
         for rep in range(k):
             request = models.anthropic_request(route, system, prompting.user_message(task), MAX_TOKENS.get(role, 1000))
             price = getattr(receiver, "price", None)
             reserve = int(price(request)) if price is not None else 0
             if report.spent_usd_micros + reserve > cap:
-                report.problems.append(f"spend cap ${max_usd:.2f} reached before {case['id']} repeat {rep}")
+                # A stopped run is incomplete, not a structural failure: the fixtures that ran are still reported.
+                report.incomplete = f"spend cap ${max_usd:.2f} reached before {case['id']} repeat {rep}"
                 break
             started = clock()
             resp = receiver.invoke(f"conform-{pkg.digest[7:19]}-{case['id']}-{rep}", request)
