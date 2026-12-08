@@ -114,3 +114,72 @@ def test_meaning_fixtures_structure(name: str) -> None:
     assert conform.structural(pkg) == []
     cases, _min, _problems = conform._fixtures(pkg)
     assert len(cases) >= 10
+
+
+# ---------------------------------------------------------------- M8 (H08 review, closed in H10-slim, ADR-030 §9)
+
+_PROBE = """
+import json, sys
+from intelligence_harness.catalogue import module_closure, policies_digest
+from intelligence_harness.core.canonical import canonical_json, sha256_bytes
+print(json.dumps({
+    "closure": sha256_bytes(canonical_json(module_closure("intelligence_harness.checks.locator"))),
+    "modules": sorted(module_closure("intelligence_harness.checks.locator")),
+    "policies": policies_digest(),
+    "origin": __import__("intelligence_harness").__file__,
+}))
+"""
+
+
+def _probe(src: Path) -> dict[str, object]:
+    out = subprocess.run(
+        [sys.executable, "-c", _PROBE],
+        env={"PYTHONPATH": str(src), "PATH": "", "PYTHONNOUSERSITE": "1"},
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=120,
+    )
+    data: dict[str, object] = json.loads(out.stdout)
+    assert str(data["origin"]).startswith(str(src))  # the copy, not the installed tree
+    return data
+
+
+def test_package_digest_covers_imported_code(tmp_path: Path) -> None:
+    """M8: editing a module the entry only imports changes the package digest, and so the lock check fails."""
+    src = tmp_path / "src"
+    shutil.copytree(ROOT / "src" / "intelligence_harness", src / "intelligence_harness")
+    before = _probe(src)
+    entry = "intelligence_harness.checks.locator"
+    paths = [src / Path(*str(m).split(".")).with_suffix(".py") for m in before["modules"] if m != entry]  # type: ignore[attr-defined]
+    path = next(p for p in paths if p.exists())  # a plain module the entry imports (not a package __init__)
+    path.write_text(path.read_text() + "\n# an edit to imported code\n")
+    after = _probe(src)
+    assert after["closure"] != before["closure"]
+    assert after["policies"] == before["policies"]
+
+
+def test_edited_policy_needs_a_new_lock(tmp_path: Path) -> None:
+    """M8: gate policies are pinned by the lock; an edited policy changes policy_digest, and compile refuses."""
+    src = tmp_path / "src"
+    shutil.copytree(ROOT / "src" / "intelligence_harness", src / "intelligence_harness")
+    before = _probe(src)
+    pol = src / "intelligence_harness" / "policies" / "export.v1.json"
+    doc = json.loads(pol.read_text())
+    doc["description"] = str(doc.get("description", "")) + " (edited)"
+    pol.write_text(json.dumps(doc))
+    assert _probe(src)["policies"] != before["policies"]
+
+
+def test_compile_refuses_a_lock_with_another_policy_digest(tmp_path: Path) -> None:
+    cat = Catalogue()
+    lock = json.loads(cat.lock_bytes)
+    lock["policy_digest"] = "sha256:" + "0" * 64
+    with pytest.raises(CompileError, match="policy_digest"):
+        compile_workflow(cat.workflow_bytes(*WORKFLOW), json.dumps(lock).encode(), cat)
+
+
+def test_lock_pins_python_lock() -> None:
+    lock = json.loads(lockfile_path().read_bytes())
+    assert lock["python_lock_digest"].startswith("sha256:")
+    assert lock["policy_digest"] != "sha256:" + "0" * 64

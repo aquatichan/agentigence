@@ -7,12 +7,12 @@
       "version": "0.1.0"
     },
     {
-      "digest": "sha256:e783ec1ff4d821054c02e58584935d375ed39b44470ca087937d0a846264cd2c",
+      "digest": "sha256:5d97b9329123de4cbe125c55765ede75fdc17a290fc54d9b44b18f20c13007b5",
       "id": "agentigence/anchor-check",
       "version": "0.1.0"
     },
     {
-      "digest": "sha256:3ecc3ee2ae78e953f97ec5b6bebef557eca61d442087ed81e957c6c4b66d214e",
+      "digest": "sha256:9bb9a2f6d9bb269068823e8a4ae8da53ed0e6113af3ceed2330f2229e3f1d142",
       "id": "agentigence/claim-support-brief",
       "version": "0.1.0"
     },
@@ -27,7 +27,7 @@
       "version": "0.1.0"
     },
     {
-      "digest": "sha256:29821b1d39ab649abaa0dc724b4e5f2b68e06a0fc9a2966cf4ce2a4441b28819",
+      "digest": "sha256:632bd181513a75a23f59152c20294b04994ccd6a79ce483cfc1e600867296340",
       "id": "agentigence/locator-unit-check",
       "version": "0.1.0"
     },
@@ -37,12 +37,12 @@
       "version": "0.1.0"
     },
     {
-      "digest": "sha256:e0573b8842cfe2da8d2fd95b11ca9ad4e6cb8d0e744e7bceb919d95c258c41c2",
+      "digest": "sha256:75ecf0e6a19d43329a3ea55a0746980e7114ba59919bfdcce13ff451bbb156eb",
       "id": "agentigence/report-writer",
       "version": "0.1.0"
     },
     {
-      "digest": "sha256:2932e7a4b8889239d71d57fce24efcd8b0a802738f84b71f8aad396d05776277",
+      "digest": "sha256:9baa2ca545cb3c150c56242ed0b60e7263851c1bf95d3ff507c80496fca8cfaf",
       "id": "agentigence/source-check",
       "version": "0.1.0"
     },
@@ -52,7 +52,7 @@
       "version": "0.1.0"
     }
   ],
-  "policy_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-  "python_lock_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "policy_digest": "sha256:676bc9ad81323530214aba2475649ce176bd38ca5c12b62aa9abd581ee918e01",
+  "python_lock_digest": "sha256:47e330986d9c269054e97c3456b1a51bd2230c44ae552576f16380686d2c7902",
   "schema_version": "0.1"
 }

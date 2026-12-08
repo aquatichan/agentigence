@@ -31,6 +31,9 @@ _OPTIONAL = ("kind", "quality", "source_family", "edition", "requested_edition")
 MAX_FILE_BYTES = 25 * 1024 * 1024
 
 
+RETENTIONS = frozenset({"keep", "never_export"})  # ADR-030 §3
+
+
 class SourceListError(ValueError):
     pass
 
@@ -48,6 +51,7 @@ class Entry:
     file_name: str | None = None
     media_type: str | None = None
     data: bytes | None = None
+    retention: str = "keep"  # "never_export": the bytes, and anything derived from them, never leave in a bundle
 
     @property
     def identifier(self) -> str:
@@ -83,7 +87,7 @@ def parse(data: bytes) -> list[Entry]:
         where = f"sources[{i}]"
         if not isinstance(raw, dict):
             raise SourceListError(f"{where} is not an object")
-        allowed = {"key", "title", "file", "url", "doi", *_OPTIONAL}
+        allowed = {"key", "title", "file", "url", "doi", "retention", *_OPTIONAL}
         if set(raw) - allowed:
             raise SourceListError(f"{where}: unknown fields {sorted(set(raw) - allowed)}")
         key = raw.get("key")
@@ -96,6 +100,9 @@ def parse(data: bytes) -> list[Entry]:
         located = [k for k in ("file", "url", "doi") if k in raw]
         if len(located) != 1:
             raise SourceListError(f"{where}: exactly one of file, url, doi")
+        retention = raw.get("retention", "keep")
+        if retention not in RETENTIONS:
+            raise SourceListError(f"{where}: retention must be one of {sorted(RETENTIONS)}")
         opts = {k: raw.get(k) for k in _OPTIONAL}
         for k, v in opts.items():
             if v is not None and not isinstance(v, str):
@@ -108,6 +115,7 @@ def parse(data: bytes) -> list[Entry]:
             "source_family": opts["source_family"] or "cited",
             "edition": opts["edition"],
             "requested_edition": opts["requested_edition"],
+            "retention": retention,
         }
         if "file" in raw:
             f = raw["file"]

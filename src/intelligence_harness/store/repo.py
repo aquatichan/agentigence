@@ -114,7 +114,12 @@ class Repository:
                 subject_id=run_id,
                 reason="run created",
                 to_state="CREATED",
-                payload={"workflow_id": workflow_id, "workflow_digest": workflow_digest, "mode": mode},
+                payload={
+                    "workflow_id": workflow_id,
+                    "workflow_digest": workflow_digest,
+                    "lock_digest": lock_digest,
+                    "mode": mode,
+                },
                 at=created_at,
             )
         return run_id

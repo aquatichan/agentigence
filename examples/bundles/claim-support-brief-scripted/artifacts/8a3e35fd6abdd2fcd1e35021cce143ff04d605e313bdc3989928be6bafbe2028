@@ -1,0 +1,1 @@
+{"kind":"candidate","lease_token":1,"locators":[],"proposed_obligations":[],"result":{"fetched":{"B":{"attempt_id":null,"error":"refused: no grant for read_source on http.fetch"}}},"task_id":"task_01M9BJTY2A5B2GEQQNQWP7P2S3"}

@@ -7,6 +7,7 @@ problem is reported, not just the first. A manifest is a declaration, never a se
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from dataclasses import dataclass, field
@@ -81,19 +82,91 @@ def _files(root: Path) -> dict[str, str]:
     return {rel: sha256_bytes(data) for rel, data in _read_all(root).items()}
 
 
+FIRST_PARTY = "intelligence_harness"
+
+
+def _imports(module: str, path: Path) -> set[str]:
+    """First-party modules ``module`` imports, read from its source (never by importing it)."""
+    tree = ast.parse(path.read_bytes(), filename=str(path))
+    package = module if path.name == "__init__.py" else module.rpartition(".")[0]
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = package.split(".")
+                base = base[: len(base) - (node.level - 1)] if node.level > 1 else base
+                parent = ".".join([*base, node.module] if node.module else base)
+            else:
+                parent = node.module or ""
+            out.add(parent)
+            out.update(f"{parent}.{a.name}" for a in node.names)  # ``from pkg import mod`` imports a module
+    return {m for m in out if m == FIRST_PARTY or m.startswith(FIRST_PARTY + ".")}
+
+
+def module_closure(entry: str) -> dict[str, str]:
+    """``{module: sha256}`` for ``entry`` and every first-party module in its import closure (ADR-030 §9).
+
+    Names that are not modules (``from pkg import function``) are skipped. Parent packages' ``__init__`` files
+    are included, because importing a submodule runs them.
+    """
+    seen: dict[str, str] = {}
+    todo = [entry]
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        try:
+            spec = find_spec(name)
+        except (ImportError, ValueError):
+            spec = None
+        if spec is None or spec.origin is None or not spec.origin.endswith(".py"):
+            continue
+        path = Path(spec.origin)
+        seen[name] = sha256_bytes(path.read_bytes())
+        parts = name.split(".")
+        todo += [".".join(parts[:i]) for i in range(1, len(parts))]
+        todo += sorted(_imports(name, path) - seen.keys())
+    return dict(sorted(seen.items()))
+
+
 def _entry_digest(manifest: dict[str, Any]) -> str | None:
     execution = manifest.get("execution") or {}
     if execution.get("kind") != "deterministic_python":
         return None
     entry = str(execution.get("entry", ""))
-    spec = find_spec(entry)
-    if spec is None or spec.origin is None:
+    if find_spec(entry) is None:
         raise PackageError([f"entry module {entry} not found"])
-    return sha256_bytes(Path(spec.origin).read_bytes())
+    return sha256_bytes(canonical_json(module_closure(entry)))
+
+
+def policies_digest() -> str:
+    """Digest of ``{policy_id: policy_digest}`` over every gate policy shipped in ``policies/`` (ADR-030 §9)."""
+    from importlib import resources
+
+    from intelligence_harness.gates.engine import load_policy, policy_digest
+
+    names = sorted(
+        f.name.removesuffix(".json")
+        for f in resources.files("intelligence_harness.policies").iterdir()
+        if f.name.endswith(".json")
+    )
+    return sha256_bytes(canonical_json({n: policy_digest(load_policy(n)) for n in names}))
+
+
+def python_lock_digest() -> str:
+    """sha256 of ``uv.lock`` in a source checkout; the null digest when there is none (an installed wheel)."""
+    try:
+        path = spec_dir().parent / "uv.lock"
+    except FileNotFoundError:
+        return NULL_DIGEST
+    return sha256_bytes(path.read_bytes()) if path.is_file() else NULL_DIGEST
 
 
 def package_digest(root: Path) -> str:
-    """sha256 over every file in the package and, for deterministic Python packages, the entry module's bytes.
+    """sha256 over every file in the package and, for deterministic Python packages, the entry module and its
+    first-party import closure (ADR-030 §9).
 
     A workflow package is pinned by its workflow file's bytes, which is what the controller compiles and stores
     (H04). Its manifest is validated on load but not pinned (ADR-029 §2).
@@ -314,7 +387,7 @@ def build_lock(root: Path | None = None, *, generated_at: str = "2026-12-07T00:0
         "schema_version": "0.1",
         "generated_at": generated_at,
         "packages": [{"id": i, "version": v, "digest": dg} for (i, v), dg in sorted(pins.items())],
-        "python_lock_digest": NULL_DIGEST,
-        "policy_digest": NULL_DIGEST,
+        "python_lock_digest": python_lock_digest(),
+        "policy_digest": policies_digest(),
     }
     return (json.dumps(lock, indent=2, sort_keys=True) + "\n").encode("utf-8"), rewritten

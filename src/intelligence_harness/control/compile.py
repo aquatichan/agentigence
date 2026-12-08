@@ -108,6 +108,11 @@ def compile_workflow(workflow_bytes: bytes, lock_bytes: bytes, catalogue: Catalo
     pinned = _lock_index(lock)
     if catalogue is not None and sha256_bytes(catalogue.lock_bytes) != sha256_bytes(lock_bytes):
         problems.append("the catalogue was opened with a different lockfile")
+    if catalogue is not None:
+        from intelligence_harness.catalogue import policies_digest
+
+        if lock.get("policy_digest") != policies_digest():  # ADR-030 §9: an edited gate policy needs a new lock
+            problems.append("the lockfile's policy_digest does not match the gate policies; run `ih pkg lock`")
     wf_digest = sha256_bytes(workflow_bytes)
     wf_key = (wf["workflow_id"], wf["version"])
     if wf_key not in pinned:

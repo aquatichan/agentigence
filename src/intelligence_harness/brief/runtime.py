@@ -14,6 +14,7 @@ from intelligence_harness.catalogue import Catalogue
 from intelligence_harness.control.compile import CompiledNode
 from intelligence_harness.control.controller import Controller
 from intelligence_harness.control.runner import run_local
+from intelligence_harness.core.canonical import sha256_bytes
 from intelligence_harness.ledger.store import Ledger
 from intelligence_harness.providers.base import Receiver
 from intelligence_harness.providers.pricing import PriceTable
@@ -111,6 +112,44 @@ class BriefRuntime:
 
     def advance(self, run_id: str) -> str:
         return run_local(self.ctrl, run_id, self.worker, broker=self.broker, holder="ih-run")
+
+    def never_export(self, run_id: str) -> set[str]:
+        """Digests of the source-list entries marked ``never_export``, and of the ledger sources bound to them."""
+        from . import sourcelist, state
+
+        digest = state.run_input(self.ctrl.conn, run_id, "sources")
+        if digest is None:
+            return set()
+        entries = [e for e in sourcelist.parse(self.ctrl.artifacts.read(digest)) if e.retention == "never_export"]
+        out = {sha256_bytes(e.data) for e in entries if e.data is not None}
+        bound = state.bound_sources(self.ctrl.conn, run_id)
+        ids = {i for e in entries if e.key in bound for i in (bound[e.key].source_id, bound[e.key].text_source_id) if i}
+        for sid in sorted(ids):
+            row = self.ctrl.conn.execute("SELECT content_digest FROM sources WHERE source_id = ?", (sid,)).fetchone()
+            if row is not None:
+                out.add(str(row["content_digest"]))
+        return out
+
+    def export(self, run_id: str, out: Path, *, include_sources: bool = False, signing_key: Path | None = None) -> Any:
+        """``ih bundle export`` for a brief run (ADR-030)."""
+        from intelligence_harness.export.bundle import export_bundle
+
+        from .prompting import PREAMBLE
+
+        def report(rid: str) -> tuple[dict[str, Any] | None, str | None]:
+            return self.binder.document(rid), self.binder.markdown(rid)
+
+        return export_bundle(
+            self.ctrl,
+            self.ledger,
+            run_id,
+            out,
+            report=report,
+            never_export=self.never_export(run_id),
+            include_sources=include_sources,
+            extra_files={"prompts/preamble.txt": PREAMBLE.encode("utf-8")},
+            signing_key=signing_key,
+        )
 
     def summary(self, run_id: str) -> Mapping[str, Any]:
         snap = self.ledger.snapshot(run_id)

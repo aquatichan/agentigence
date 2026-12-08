@@ -486,6 +486,29 @@ class BriefBinder:
         r = self.rendered(run_id)
         return self.c.artifacts.read(r["markdown"]).decode("utf-8") if r else None
 
+    def claim_view(self, run_id: str, claim: str) -> str:
+        """One claim as the brief renders it (``ih claim show``): the same renderer, over the current ledger.
+
+        ``claim`` is a claim id or a ``claim_id@revision`` ref. Raises KeyError when the run has no such claim."""
+        snap = self.ledger.snapshot(run_id)
+        found = next((c for c in snap.claims if claim in (c.claim_id, c.ref) and c.status == "current"), None)
+        found = found or next((c for c in snap.claims if c.ref == claim), None)
+        if found is None:
+            raise KeyError(claim)
+        evidence = evaluate_brief("evidence_gate", load_policy("brief.v1"), snap, self.ledger.allow)
+        lines = render._claim_block(
+            found,
+            snap,
+            evidence,
+            self.ledger.allow,
+            self.c.artifacts.read,
+            self.proposals(run_id),
+            self.not_checked(run_id),
+        )
+        if found.status != "current":
+            lines.insert(1, f"- This revision is {found.status}; it is not in the brief.")
+        return "\n".join(lines)
+
     def proposals(self, run_id: str) -> list[dict[str, Any]]:
         rows = self.c.conn.execute(
             "SELECT payload_json FROM events WHERE run_id = ? AND type = 'resolution.proposed' ORDER BY seq", (run_id,)

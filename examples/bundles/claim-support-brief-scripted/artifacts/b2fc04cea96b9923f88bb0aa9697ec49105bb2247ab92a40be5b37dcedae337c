@@ -1,0 +1,1 @@
+{"id": "msg_mock_8", "type": "message", "role": "assistant", "model": "mock-model-1", "content": [{"type": "text", "text": "{\"kind\": \"candidate\", \"objections\": []}"}], "stop_reason": "end_turn", "usage": {"input_tokens": 631, "output_tokens": 9}}

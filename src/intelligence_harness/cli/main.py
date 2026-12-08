@@ -89,6 +89,12 @@ def _register_brief_commands() -> None:
     app.add_typer(brief_cmds.pkg_app, name="pkg")
     app.command("brief")(brief_cmds.brief)
 
+    from . import bundle_cmds
+
+    app.add_typer(bundle_cmds.bundle_app, name="bundle")
+    app.add_typer(bundle_cmds.key_app, name="key")
+    app.add_typer(bundle_cmds.claim_app, name="claim")
+
 
 _register_brief_commands()
 

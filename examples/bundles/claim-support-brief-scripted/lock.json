@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-12-07T00:00:00Z",
+  "packages": [
+    {
+      "digest": "sha256:92b69b972b012974f3bfce9dde6120aedd70aee47d292f094dc2359dbafd6214",
+      "id": "agentigence/adjudicator",
+      "version": "0.1.0"
+    },
+    {
+      "digest": "sha256:5d97b9329123de4cbe125c55765ede75fdc17a290fc54d9b44b18f20c13007b5",
+      "id": "agentigence/anchor-check",
+      "version": "0.1.0"
+    },
+    {
+      "digest": "sha256:9bb9a2f6d9bb269068823e8a4ae8da53ed0e6113af3ceed2330f2229e3f1d142",
+      "id": "agentigence/claim-support-brief",
+      "version": "0.1.0"
+    },
+    {
+      "digest": "sha256:23d95c1cae6f6fd0c7339d65707f251c11d50e29d0f3738aace9162995be0683",
+      "id": "agentigence/counterexample-reviewer",
+      "version": "0.1.0"
+    },
+    {
+      "digest": "sha256:4e1f2024a949546e6398f2112e4afb3f2c3b6ad7ec90a6fd0deb60653f95752f",
+      "id": "agentigence/intake-analyst",
+      "version": "0.1.0"
+    },
+    {
+      "digest": "sha256:632bd181513a75a23f59152c20294b04994ccd6a79ce483cfc1e600867296340",
+      "id": "agentigence/locator-unit-check",
+      "version": "0.1.0"
+    },
+    {
+      "digest": "sha256:04dfea993b049b23d0649b490fcf3dbef40d1e4632542e728284bcf98100dc29",
+      "id": "agentigence/passage-locator",
+      "version": "0.1.0"
+    },
+    {
+      "digest": "sha256:75ecf0e6a19d43329a3ea55a0746980e7114ba59919bfdcce13ff451bbb156eb",
+      "id": "agentigence/report-writer",
+      "version": "0.1.0"
+    },
+    {
+      "digest": "sha256:9baa2ca545cb3c150c56242ed0b60e7263851c1bf95d3ff507c80496fca8cfaf",
+      "id": "agentigence/source-check",
+      "version": "0.1.0"
+    },
+    {
+      "digest": "sha256:509b1f56c89f780d51b70524cada7076e2cde528602dfa915bd5b6629a38956e",
+      "id": "agentigence/support-reader",
+      "version": "0.1.0"
+    }
+  ],
+  "policy_digest": "sha256:676bc9ad81323530214aba2475649ce176bd38ca5c12b62aa9abd581ee918e01",
+  "python_lock_digest": "sha256:47e330986d9c269054e97c3456b1a51bd2230c44ae552576f16380686d2c7902",
+  "schema_version": "0.1"
+}

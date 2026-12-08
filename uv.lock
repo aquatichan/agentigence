@@ -8,6 +8,7 @@ version = "0.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
+    { name = "cryptography" },
     { name = "jsonschema" },
     { name = "pydantic" },
     { name = "pypdf" },
@@ -38,6 +39,7 @@ dev = [
 requires-dist = [
     { name = "anthropic", specifier = ">=1" },
     { name = "claude-agent-sdk", marker = "extra == 'claude-agent'" },
+    { name = "cryptography", specifier = ">=44" },
     { name = "jsonschema", specifier = ">=4.18" },
     { name = "openai", marker = "extra == 'openai'", specifier = ">=2" },
     { name = "pydantic", specifier = ">=2.9,<3" },

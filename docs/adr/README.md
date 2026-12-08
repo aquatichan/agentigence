@@ -17,3 +17,6 @@ ADR-001 to ADR-014 live in `spec/docs/16-adrs.md`. This folder continues the num
 | [025](ADR-025-gates-export-scope.md) | Gate aggregation, gates on the export path, PARTIAL rendering, computable scope order (gate G2, H06 part) | Proposed 2026-12-06 |
 | [026](ADR-026-e1-two-tier-rule-and-portability.md) | E1 two-tier decision rule (infrastructure vs product), abstention/abort scoring, cap vs realised spend; M6 portability is a claim gate only (G4 part) | Accepted 2026-12-06 by owner decision (Δ = 20 points) |
 | [027](ADR-027-provider-adapters-pricing-pins.md) | Provider adapters: boundable requests only, byte-bounded input pricing, cost-free loopback receivers, pinned-snapshot rule for dateless ids (H07) | Proposed 2026-12-07; amends docs/09 §1-2 |
+| [028](ADR-028-retrieval-identity-extraction-freshness.md) | Retrieval: source identity, extraction, recorded search responses for replay, gap-claim freshness (H07b) | Proposed 2026-12-07 |
+| [029](ADR-029-brief-roles-bindings-reviewer-packet.md) | Launch roles, bindings and the reviewer packet for the claim-support brief (H08), with review amendments 10 to 16 | Proposed 2026-12-07 |
+| [030](ADR-030-bundle-export-verify.md) | Run bundles: layout, export classes, offline verify, checkpoint signing; package digests cover imported code (H10-slim; G2/G3 export parts) | Proposed 2026-12-08 |
