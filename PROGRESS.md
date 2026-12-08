@@ -26,7 +26,7 @@ Last updated: 2026-12-08.
 
 ## Last verified test run
 
-Run 2026-12-08 after the H10-slim review fixes, Python 3.13, inside `unshare -rn` (no network): 841 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict are clean; models are up to date, the lockfile is current, and the spec self-check passes. No model was called. CI: pending at the time of writing.
+Run 2026-12-08 after the H10-slim review fixes, Python 3.13, inside `unshare -rn` (no network): 841 passed, 5 skipped (the opt-in live tests). ruff, ruff format and mypy --strict are clean; models are up to date, the lockfile is current, and the spec self-check passes. No model was called. CI is green on 18ef74d ([run 48149848248](https://github.com/aquatichan/agentigence/actions/runs/48149848248)). The run for f59fb68 (48147906478) failed one job on a test-only flake: the test searched for the bare digits "7731", which matched a hex digest by chance; 18ef74d searches for the figure with its unit.
 
 Earlier:
 
